@@ -1,0 +1,61 @@
+<%- include('partials/header', { titrePage: 'Documents DMP' }) %>
+<%
+  // Dates XDS en UTC, affichées en heure locale (EX_3.1-1070)
+  const jour = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) : '—';
+  const heure = (d) => d ? new Date(d).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) : '—';
+%>
+<%- include('partials/dmp-bandeau') %>
+
+<% if (echangeTd03) { %>
+  <section class="carte"><p class="cr cr-00">Autorisation d'accès ajoutée (TD0.3 : <%= echangeTd03.resultat.status %>).</p></section>
+<% } %>
+
+<section class="carte">
+  <h1>Documents du DMP (TD3.1)</h1>
+  <p><%- include('partials/bouton-synthese') %></p>
+  <%- include('partials/dmp-recherche') %>
+
+  <% if (erreur) { %>
+    <p class="alerte"><%= erreur %></p>
+  <% } else if (resultat && resultat.fault) { %>
+    <div class="alerte"><strong>SOAP Fault</strong> <%= resultat.fault.code %> <%= resultat.fault.subcode %><br><%= resultat.fault.reason %>
+      <% if (resultat.fault.detail) { %><pre><%= resultat.fault.detail %></pre><% } %></div>
+  <% } else if (resultat && resultat.erreur) { %>
+    <p class="alerte"><%= resultat.erreur %></p>
+  <% } else if (resultat) { %>
+    <% resultat.erreurs.forEach(function (e) { %>
+      <p class="alerte"><strong><%= e.code %></strong> <%= e.contexte %> <small>(<%= e.severite %>)</small></p>
+    <% }) %>
+    <p class="meta">Statut <%= resultat.statut || '—' %> · <%= resultat.documents.length %> document(s)</p>
+
+    <% if (resultat.documents.length) { %>
+      <table class="compact documents">
+        <tr><th>Date de l'acte</th><th>Document</th><th>Type</th><th>Auteur</th><th>État</th><th>Déposé le</th></tr>
+        <% resultat.documents.forEach(function (d) { %>
+          <tr class="<%= d.documentPatient ? 'doc-patient' : '' %> <%= d.etats.length ? 'doc-etat' : '' %>">
+            <td><%= jour(d.debutActe || d.creation) %></td>
+            <td>
+              <% if (d.documentPatient) { %><span class="pastille-patient" title="Document déposé par le patient">patient</span><% } %>
+              <strong><%= d.titre || '(sans titre)' %></strong>
+              <br><small class="meta"><%= d.format ? d.format.libelle || d.format.code : '' %> · <%= d.mimeType %><%= d.taille ? ' · ' + Math.ceil(d.taille / 1024) + ' Ko' : '' %></small>
+              <details class="meta-doc"><summary>identifiants</summary>
+                <small>uniqueId <code><%= d.uniqueId %></code><br>entryUUID <code><%= d.entryUUID %></code><br>repository <code><%= d.repositoryUniqueId %></code></small>
+              </details>
+            </td>
+            <td><%= d.type ? (d.type.libelle || d.type.code) : '—' %><br><small class="meta"><%= d.classe ? (d.classe.libelle || d.classe.code) : '' %></small></td>
+            <td><% d.auteurs.forEach(function (a) { %><%= a.personne %><% if (a.structure) { %><br><small class="meta"><%= a.structure %></small><% } %><% }) %></td>
+            <td><%= d.etats.join(', ') %></td>
+            <td><%= heure(d.creation) %></td>
+          </tr>
+        <% }) %>
+      </table>
+      <p class="meta">La consultation du contenu d'un document (TD3.2) n'est pas encore implémentée.</p>
+    <% } else if (!resultat.erreurs.length) { %>
+      <p>Aucun document pour ces critères.</p>
+    <% } %>
+  <% } %>
+</section>
+
+<%- include('partials/echange', { titreEchange: 'Échange TD3.1 (RegistryStoredQuery FindDocuments)' }) %>
+<% if (echangeTd03) { %><%- include('partials/echange', { echange: echangeTd03, titreEchange: 'Échange TD0.3 (setAuthorization)' }) %><% } %>
+<%- include('partials/footer') %>

@@ -1,0 +1,118 @@
+# Configuration du POC LPS web.
+# Copier ce fichier en config/config.yml (non suivi par Git) et l'adapter.
+
+app:
+  port: 3000
+  # URL de l'appli vue par le navigateur (sert au retour du proxy après l'authentification PSC)
+  publicUrl: http://localhost:3000
+  # Secret de signature du cookie de session de l'appli : mettre une valeur aléatoire longue
+  sessionSecret: CHANGE_ME_valeur_aleatoire_longue
+  # Dossier de la base SQLite (comptes, clés FIDO) ; volume en Docker
+  dataDir: data
+
+proxy:
+  # URL du proxy pour les appels serveur -> proxy (/userinfo, /send/..., /disconnect)
+  # En Docker : http://host.docker.internal:8080 (ou variable d'environnement PROXY_URL)
+  url: http://localhost:8080
+  # URL du proxy vue par le navigateur (redirection vers /authorize)
+  publicUrl: http://localhost:8080
+  # client_id PSC déclaré dans le proxy (psc.clients). Son redirect_uri <publicUrl>/callback
+  # doit être déclaré chez PSC.
+  clientId: ans-ssi-lps-edc-bas
+  # Nom du cookie de session du proxy (SessionConfiguration.SESSION_COOKIE_NAME)
+  sessionCookie: proxy_session_id
+  # Authentification de l'appli auprès du proxy : le proxy renvoie un code à usage unique (et le
+  # state) au lieu de l'identifiant de session, échangé par l'appli avec un JWT signé (RFC 7523).
+  # Retirer appId pour revenir à l'ancien mode (proxy_session_id dans l'URL).
+  appId: lps-poc-web
+  audience: psc-edc-proxy               # proxy-auth.audience du proxy
+  cleApplication: config/app-key.pem    # clé privée EC P-256, générée au 1er démarrage ;
+                                        # clé publique config/app-key.pub.pem à déclarer dans le proxy
+  timeoutMs: 30000
+  routes:
+    insi: /send/desir
+    dmpPatients: /send/dmp/patients
+    dmpRegistry: /send/dmp/registry            # TD3.1 recherche de documents (ITI-18)
+    dmpHabilitations: /send/dmp/habilitations  # TD0.3 autorisation d'accès
+    dmpRepository: /send/dmp/repository        # TD3.2 récupération d'un document (ITI-43)
+
+
+# FIDO2 / WebAuthn (MIE). rpId = domaine de l'appli : une clé enrôlée sur localhost ne vaut que pour localhost.
+fido:
+  rpName: POC LPS web
+  # rpId et origin : déduits de app.publicUrl si absents
+  # rpId: localhost
+  # origin: http://localhost:3000
+  # Vérification de l'utilisateur (code PIN de la MIE) : required | preferred | discouraged
+  userVerification: preferred
+
+# Session nomade (utilisateur avec un compte, connecté via PSC). Valeurs d'essai : 5 et 3 min ;
+# valeurs cibles : inactiviteMinutes 30, verrouillageMinutes 10.
+sessionNomade:
+  dureeMaxMinutes: 240        # 4 h au plus, comme la session PSC
+  inactiviteMinutes: 5        # sans activité sur aucun poste : fin sur tous les postes
+  verrouillageMinutes: 3      # poste inactif pendant qu'un autre poste est utilisé : verrouillé
+  heartbeatSecondes: 20       # signal d'activité du navigateur, au plus toutes les N s
+  pollingSecondes: 10         # consultation de l'état par le navigateur
+  # Reprise et déverrouillage avec le MIE : simple présence, sans code PIN
+  userVerification: discouraged
+
+psc:
+  # Portail PSC où l'utilisateur enrôle sa MIE (environnement BAS) : URL à confirmer
+  portailEnrolementUrl: https://wallet.bas.psc.esante.gouv.fr
+
+# Données d'autorisation du logiciel (LPS)
+lps:
+  insi:
+    # ContexteLPS
+    idam: TESTCNDA0000
+    idamR: "4"
+    version: "1.00.00"
+    instance: 0604c7d4-9252-499a-bf23-60dec4d2165a
+    nom: LPS GIE SV
+    # Issuer de l'assertion SAML INSi
+    samlIssuer: 1.2.250.1.241.1.1.356
+  dmp:
+    lpsId: 01.01.01.01
+    nom: LPS_ANS
+    version: "1.0"
+    homologation: ANS-745952-tmp4
+    # OID racine du LPS (identifiants des messages HL7)
+    oidRacine: 1.3.6.1.4.1.48364
+    authnContextClassRef: AUTH_PRO_SANTE_CONNECT
+    authentificationMode: DIRECTE
+    # processingCode HL7 : D (debug, valeur de la requête de test), P (production), T (formation)
+    processingCode: D
+    # Environnement de test : INSi renvoie les OID des INS de production, le DMP de test attend
+    # ceux des INS de test. Retirer cette correspondance en production.
+    # Synthèse médicale : type du Volet de Synthèse Médicale (code^^OID LOINC), à vérifier dans le volet VSM du CI-SIS
+    vsm:
+      typeCode: 60591-5^^2.16.840.1.113883.6.1
+    correspondanceOid:
+      "1.2.250.1.213.1.4.8": "1.2.250.1.213.1.4.10"   # INS-NIR -> INS-NIR de test
+      "1.2.250.1.213.1.4.9": "1.2.250.1.213.1.4.11"   # INS-NIA -> INS-NIA de test
+
+# Données du professionnel absentes de la userinfo PSC, par identifiant national
+# (SubjectNameID, ex. 8 + RPPS). "default" s'applique aux autres.
+# identifiantStructure : force l'attribut VIHF Identifiant_Structure du DMP (sinon calculé
+# depuis l'activité PSC choisie).
+professionnels:
+  default:
+    identifiantFacturation: "001016922"
+    codeSpecialiteAMO: "01"
+  "899700506928":
+    identifiantFacturation: "001016922"
+    codeSpecialiteAMO: "01"
+    # identifiantStructure: 10B0214185
+
+# Valeurs proposées par défaut dans le formulaire patient : NESSI RUTH, qui a un DMP dans
+# l'environnement de test (INS 277076322082910). Date de naissance 14/07/1977, celle connue du DMP.
+# Autre patient du jeu de test INSi : ADRDEUX LAURENT, M, 1981-01-01 (sans DMP en dev1).
+patientParDefaut:
+  nomNaissance: NESSI
+  prenom: RUTH
+  sexe: F
+  dateNaissance: "1977-07-14"
+  # Accès direct au DMP : INS de NESSI RUTH
+  ins: "277076322082910"
+  oid: 1.2.250.1.213.1.4.10

@@ -1,0 +1,51 @@
+<%- include('partials/header', { titrePage: 'INSi' }) %>
+<section class="carte">
+  <h1>Résultat INSi</h1>
+  <p class="meta">Recherche : <%= patient.nomNaissance %> <%= patient.prenom %>, <%= patient.sexe %>, né(e) le <%= patient.dateNaissance %><%= patient.lieuNaissance ? ' à ' + patient.lieuNaissance : '' %>
+    — <a href="/patient">modifier</a></p>
+
+  <% if (erreur) { %>
+    <p class="alerte"><%= erreur %></p>
+  <% } else if (resultat && resultat.fault) { %>
+    <div class="alerte">
+      <strong>SOAP Fault</strong> <%= resultat.fault.code %> <%= resultat.fault.subcode %><br>
+      <%= resultat.fault.reason %>
+      <% if (resultat.fault.detail) { %><pre><%= resultat.fault.detail %></pre><% } %>
+    </div>
+  <% } else if (resultat && resultat.erreur) { %>
+    <p class="alerte"><%= resultat.erreur %></p>
+  <% } else if (resultat) { %>
+    <p class="cr cr-<%= resultat.codeCR %>">Compte rendu <strong><%= resultat.codeCR %></strong> — <%= resultat.libelleCR %>
+      <% if (resultat.interpretation && resultat.interpretation !== resultat.libelleCR) { %>(<%= resultat.interpretation %>)<% } %></p>
+
+    <% resultat.individus.forEach(function (ind) { %>
+      <div class="identite">
+        <table>
+          <tr><th>INS</th><td class="ins"><%= ind.ins ? ind.ins.matricule : '—' %></td></tr>
+          <tr><th>OID</th><td><%= ind.ins ? ind.ins.oid : '' %></td></tr>
+          <tr><th>Nom de naissance</th><td><%= ind.traits.nomNaissance %></td></tr>
+          <tr><th>Premier prénom</th><td><%= ind.traits.prenom %></td></tr>
+          <% if (ind.traits.listePrenom && ind.traits.listePrenom !== ind.traits.prenom) { %>
+            <tr><th>Liste des prénoms</th><td><%= ind.traits.listePrenom %></td></tr>
+          <% } %>
+          <tr><th>Sexe</th><td><%= ind.traits.sexe %></td></tr>
+          <tr><th>Date de naissance</th><td><%= ind.traits.dateNaissance %></td></tr>
+          <tr><th>Lieu de naissance</th><td><%= ind.traits.lieuNaissance %></td></tr>
+          <% if (ind.historique.length) { %>
+            <tr><th>INS historiques</th><td><%= ind.historique.map(function (h) { return h.matricule + ' (' + h.oid + ')'; }).join(', ') %></td></tr>
+          <% } %>
+        </table>
+        <% if (ind.ins && ind.ins.matricule) { %>
+          <form method="post" action="/patient/dmp">
+            <input type="hidden" name="ins" value="<%= ind.ins.matricule %>">
+            <input type="hidden" name="oid" value="<%= ind.ins.oid %>">
+            <input type="hidden" name="libelle" value="<%= ind.traits.nomNaissance %> <%= ind.traits.prenom %>">
+            <button class="bouton">Consulter le DMP de ce patient</button>
+          </form>
+        <% } %>
+      </div>
+    <% }) %>
+  <% } %>
+</section>
+<%- include('partials/echange') %>
+<%- include('partials/footer') %>

@@ -1,0 +1,47 @@
+<%- include('partials/header', { titrePage: 'Patient' }) %>
+<section class="carte">
+  <h1>Recevoir un patient</h1>
+  <%- include('partials/activite') %>
+  <h2>Traits d'identité (vérification INSi)</h2>
+  <form method="post" action="/patient/insi" class="grille">
+    <label>Nom de naissance
+      <input name="nomNaissance" required value="<%= patient.nomNaissance || '' %>" autocomplete="off">
+    </label>
+    <label>Premier prénom
+      <input name="prenom" required value="<%= patient.prenom || '' %>" autocomplete="off">
+    </label>
+    <label>Sexe
+      <select name="sexe" required>
+        <option value="M" <%= patient.sexe === 'M' ? 'selected' : '' %>>M</option>
+        <option value="F" <%= patient.sexe === 'F' ? 'selected' : '' %>>F</option>
+      </select>
+    </label>
+    <label>Date de naissance
+      <input type="date" name="dateNaissance" required value="<%= patient.dateNaissance || '' %>">
+    </label>
+    <label>Lieu de naissance (code INSEE, facultatif)
+      <input name="lieuNaissance" value="<%= patient.lieuNaissance || '' %>" pattern="[0-9AB]{5}" autocomplete="off">
+    </label>
+    <div class="actions"><button class="bouton">Rechercher l'INS</button></div>
+  </form>
+</section>
+
+<section class="carte">
+  <h2>Accès direct au DMP</h2>
+  <p class="meta">Si l'INS est déjà qualifié dans le dossier local.</p>
+  <form method="post" action="/patient/dmp" class="grille">
+    <label>INS (matricule 15 caractères)
+      <input name="ins" required pattern="[0-9AB]{15}" placeholder="277076322082910" value="<%= dmpDefaut.ins %>" autocomplete="off">
+    </label>
+    <label>OID de l'INS
+      <select name="oid">
+        <% [['1.2.250.1.213.1.4.10', 'INS-NIR de test'], ['1.2.250.1.213.1.4.11', 'INS-NIA de test'],
+            ['1.2.250.1.213.1.4.8', 'INS-NIR'], ['1.2.250.1.213.1.4.9', 'INS-NIA']].forEach(function (o) { %>
+          <option value="<%= o[0] %>" <%= dmpDefaut.oid === o[0] ? 'selected' : '' %>><%= o[0] %> — <%= o[1] %></option>
+        <% }) %>
+      </select>
+    </label>
+    <div class="actions"><button class="bouton secondaire">Tester l'existence du DMP</button></div>
+  </form>
+</section>
+<%- include('partials/footer') %>

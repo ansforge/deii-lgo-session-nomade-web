@@ -1,0 +1,43 @@
+<dialog id="choix-lieu" class="modale" data-obligatoire="<%= choixLieuRequis ? '1' : '' %>">
+  <form method="post" action="/contexte/activite">
+    <h2>Lieu d'exercice et secteur d'activité</h2>
+    <p class="meta">Ces données alimentent les assertions SAML : <code>Identifiant_Structure</code> et
+      <code>Secteur_Activite</code> pour le DMP, <code>secteurActivite</code> pour INSi.</p>
+
+    <% if (lieux.length) { %>
+      <fieldset class="lieux">
+        <legend>Lieux d'exercice déclarés dans Pro Santé Connect</legend>
+        <% lieux.forEach(function (l, i) { %>
+          <label class="lieu">
+            <input type="radio" name="activiteKey" value="<%= l.key %>" required
+                   data-secteur="<%= l.secteur %>" data-structure="<%= l.identifiantStructure %>"
+                   <%= (choixActivite.key ? choixActivite.key === l.key : i === 0) ? 'checked' : '' %>>
+            <span><strong><%= l.libelle || 'Structure' %></strong><br>
+              <small>structure <%= l.identifiantStructure || 'non renseignée' %> · secteur <%= l.secteur || 'non renseigné' %></small></span>
+          </label>
+        <% }) %>
+      </fieldset>
+    <% } else { %>
+      <p class="alerte">Aucun lieu d'exercice trouvé dans la userinfo PSC : saisissez le secteur et la structure.
+        La userinfo brute est visible sur la page Contexte.</p>
+      <input type="hidden" name="activiteKey" value="">
+    <% } %>
+
+    <div class="grille">
+      <label>Secteur d'activité (code SAxx)
+        <input name="secteur" id="lieu-secteur" required pattern="[Ss][Aa][0-9]{2}" placeholder="SA01"
+               value="<%= pro && pro.secteurActivite || '' %>" autocomplete="off">
+      </label>
+      <label>Identifiant de structure (DMP)
+        <input name="identifiantStructure" id="lieu-structure" value="<%= choixActivite.identifiantStructure || '' %>"
+               placeholder="valeur du lieu choisi" autocomplete="off">
+      </label>
+    </div>
+    <input type="hidden" name="retour" value="<%= cheminActuel %>">
+    <div class="actions">
+      <button class="bouton">Valider</button>
+      <% if (!choixLieuRequis) { %><button type="button" class="bouton secondaire" data-fermer>Annuler</button><% } %>
+    </div>
+  </form>
+</dialog>
+<script src="/js/lieu.js" defer></script>

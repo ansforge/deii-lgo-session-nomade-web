@@ -1,0 +1,31 @@
+<%- include('../partials/header', { titrePage: 'Créer un compte' }) %>
+<section class="carte etroite">
+  <h1>Créer un compte</h1>
+  <p class="meta">Le compte est rattaché à votre RPPS. Vous y enrôlerez ensuite votre MIE FIDO.</p>
+  <form method="post" action="/compte/inscription" class="pile" novalidate>
+    <label>Login
+      <input name="login" required autocomplete="username" value="<%= valeurs.login || '' %>">
+      <% if (erreurs.login) { %><span class="erreur"><%= erreurs.login %></span><% } %>
+    </label>
+    <label>RPPS (11 chiffres)
+      <input name="rpps" required inputmode="numeric" pattern="\d{11}" maxlength="11" value="<%= valeurs.rpps || '' %>">
+      <% if (erreurs.rpps) { %><span class="erreur"><%= erreurs.rpps %></span><% } %>
+      <small>Identifiant PSC correspondant : 8 + RPPS (ex. 899700506928 → RPPS 99700506928).</small>
+    </label>
+    <div class="grille">
+      <label>Nom <input name="nom" value="<%= valeurs.nom || '' %>"></label>
+      <label>Prénom <input name="prenom" value="<%= valeurs.prenom || '' %>"></label>
+    </div>
+    <label>Mot de passe (<%= min %> caractères minimum)
+      <input type="password" name="motDePasse" required minlength="<%= min %>" autocomplete="new-password">
+      <% if (erreurs.motDePasse) { %><span class="erreur"><%= erreurs.motDePasse %></span><% } %>
+    </label>
+    <label>Confirmation
+      <input type="password" name="confirmation" required autocomplete="new-password">
+      <% if (erreurs.confirmation) { %><span class="erreur"><%= erreurs.confirmation %></span><% } %>
+    </label>
+    <div class="actions"><button class="bouton">Créer le compte</button></div>
+  </form>
+  <p>Déjà un compte ? <a href="/compte/connexion">Se connecter</a></p>
+</section>
+<%- include('../partials/footer') %>

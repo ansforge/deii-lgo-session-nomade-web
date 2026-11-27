@@ -1,0 +1,16 @@
+# Appli seule ; le proxy tourne sur le poste (localhost:8080) ou dans son propre conteneur.
+services:
+  lps-poc-web:
+    build: .
+    image: ans.gouv.fr/lps-poc-web
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./config/config.yml:/usr/app/config/config.yml:ro
+      - ./data:/usr/app/data            # base SQLite (comptes, clés FIDO)
+    environment:
+      # Appels serveur -> proxy depuis le conteneur
+      PROXY_URL: http://host.docker.internal:8080
+      # Le navigateur, lui, continue d'utiliser http://localhost:8080 (proxy.publicUrl)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

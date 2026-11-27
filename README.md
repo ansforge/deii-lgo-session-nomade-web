@@ -1,0 +1,116 @@
+# POC LPS web — INSi et DMP via le proxy EDC PSC
+
+Application web de démonstration (Node.js + Express, pages EJS) :
+
+1. le professionnel s'authentifie via **Pro Santé Connect** par le **proxy EDC PSC** (flux Authorization Code) ;
+2. il vérifie l'identité d'un patient sur **INSi** (DESIR, `rechercherInsAvecTraitsIdentite`) ;
+3. il teste l'existence du **DMP** du patient à partir de son INS (TD0.2).
+
+4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa MIE FIDO** dans l'appli, puis sur
+   le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée au compte par le RPPS.
+
+5. **session nomade** : la connexion PSC d'un utilisateur qui a un compte crée une session partagée
+   par ses postes ; sur un autre poste, il la reprend avec son MIE, sans code PIN ni PSC.
+
+### Session nomade
+
+| Règle | Paramètre (`sessionNomade`) | Essai | Cible |
+|---|---|---|---|
+| Fin sur tous les postes, au plus tard | `dureeMaxMinutes` | 240 | 240 |
+| Fin sur tous les postes sans activité nulle part | `inactiviteMinutes` | 5 | 30 |
+| Verrouillage d'un poste inactif pendant qu'un autre poste est utilisé | `verrouillageMinutes` | 3 | 10 |
+
+- Base : tables `nomad_sessions` (session proxy, userinfo, lieu choisi, échéances) et `postes`.
+- Reprise et déverrouillage : WebAuthn `userVerification: discouraged` (simple contact, sans PIN).
+  L'appli fournit la liste des MIE acceptés (`allowCredentials`) : MIE des comptes ayant une session
+  active pour la reprise, MIE du compte pour le déverrouillage. Sans cette liste, beaucoup de MIE
+  exigent le PIN. *POC : la reprise révèle les identifiants de clés des sessions actives.*
+- Navigateur (`public/js/nomade.js`) : signal d'activité (au plus toutes les 20 s), état consulté
+  toutes les 10 s, barre d'échéances, fenêtres de verrouillage, d'avertissement (1 min avant la fin)
+  et de fin. Le serveur applique aussi les règles toutes les 15 s et ferme la session du proxy.
+- « Quitter sur ce poste » : seul ce poste sort ; « Se déconnecter (tous les postes) » : fin partout.
+
+**Tester** avec deux navigateurs (ex. Edge et Chrome, ou une fenêtre InPrivate) : chacun a ses
+cookies et joue le rôle d'un poste.
+
+### Comptes et MIE FIDO
+
+- Base SQLite `data/lps-poc.db` (module `node:sqlite`, Node ≥ 22.13) : comptes et clés FIDO.
+- Mots de passe : empreinte scrypt salée ; 5 échecs par login bloquent 5 minutes.
+- WebAuthn (`@simplewebauthn/server`) : clé externe (`cross-platform`), découvrable si possible,
+  `userHandle` = identifiant national (8 + RPPS). `rpId` = domaine de l'appli (`localhost` en local).
+- La MIE porte deux credentials distincts (appli et PSC) : l'enrôlement PSC est **déclaratif**.
+- Connexion PSC : le compte est retrouvé par le RPPS (`SubjectNameID` = 8 + RPPS). Si un compte
+  ouvert par mot de passe a un autre RPPS, il est déconnecté et un bandeau l'indique.
+
+## Démarrage en local
+
+Prérequis : Node.js 22 ou plus, proxy EDC PSC démarré sur `http://localhost:8080` (avec la route `/userinfo`).
+
+```powershell
+copy config\config.example.yml config\config.yml   # puis adapter (sessionSecret, client_id, LPS…)
+npm install
+npm start          # ou .\start-app.ps1
+```
+
+Ouvrir `http://localhost:3000`.
+
+Tests unitaires (construction et lecture des messages SOAP) : `npm test`.
+
+## Docker
+
+```powershell
+docker compose up --build
+```
+
+`config/config.yml` est monté en volume. Le conteneur joint le proxy du poste par
+`http://host.docker.internal:8080` (variable `PROXY_URL`) ; le navigateur continue d'utiliser
+`http://localhost:8080` (`proxy.publicUrl`).
+
+## Fonctionnement
+
+```
+Navigateur ──► appli /auth/login ──302──► proxy /authorize ──► PSC ──► proxy /callback
+                                                              (token exchanges DMP, DESIR)
+Navigateur ◄──302── proxy : <appli>/auth/psc-retour?proxy_session_id=…&national_id=…
+appli ──► proxy GET /userinfo            (cookie proxy_session_id=<id>)
+appli ──► proxy POST /send/desir         (SOAP INSi)
+appli ──► proxy POST /send/dmp/patients  (SOAP DMP TD0.2)
+```
+
+- Le serveur de l'appli garde l'identifiant de session du proxy ; le navigateur ne détient que le cookie `lps.sid` de l'appli.
+- Les requêtes SOAP sont construites à partir de trois sources :
+  - la **userinfo PSC** (identifiant national, profession, spécialité, secteur et structure de l'activité choisie) ;
+  - la **saisie** (traits d'identité du patient, INS) ;
+  - la **configuration** (données du LPS, `identifiantFacturation` et `codeSpecialiteAMO` par professionnel).
+- La page **Contexte** montre les valeurs injectées dans les assertions SAML et la userinfo brute.
+- Chaque résultat affiche la requête envoyée et la réponse brute.
+
+| Fichier | Rôle |
+|---|---|
+| `src/proxyClient.js` | appels au proxy (`/authorize`, `/userinfo`, `/refresh`, `/send/...`, `/disconnect`) |
+| `src/psc/professionnel.js` | userinfo PSC → contexte du professionnel |
+| `src/soap/insi.js` | requête et réponse INSi |
+| `src/soap/dmp.js` | assertion VIHF, requête et réponse DMP TD0.2 |
+| `config/config.example.yml` | modèle de configuration |
+
+## Authentification de l'appli auprès du proxy
+
+Avec `proxy.appId` (`lps-poc-web`), le proxy ne renvoie plus l'identifiant de session dans l'URL :
+
+```
+Navigateur ◄──302── proxy : <appli>/auth/psc-retour?code=…&state=…
+appli : vérifie le state, puis
+appli ──► proxy POST /session/exchange  code + JWT signé (ES256, RFC 7523)
+proxy ──► appli : {"proxy_session_id": "…"}
+```
+
+- La clé privée `config/app-key.pem` est générée au premier démarrage et n'est pas suivie par Git.
+- La clé publique `config/app-key.pub.pem` est à déclarer dans le proxy (`proxy-auth.applications.lps-poc-web`).
+- Le code est valable 30 s, à usage unique et lié à l'appli. Un code intercepté ne peut pas être échangé sans la clé privée.
+- L'identifiant de session reste la clé de la session entre l'appli et le proxy (cookie `proxy_session_id`), mais il ne transite plus par le navigateur.
+- Chaque appel au proxy (`/userinfo`, `/send/...`, `/refresh`, `/disconnect`) porte en plus l'en-tête `Client-Assertion` : un JWT neuf signé par l'appli. Le proxy l'exige pour les sessions ouvertes par l'appli : un identifiant de session volé est inutilisable sans la clé privée.
+
+Limites (POC) :
+
+- Session nomade : la reprise propose les identifiants des MIE des sessions actives (voir plus haut).

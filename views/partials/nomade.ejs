@@ -1,0 +1,41 @@
+<%# Barre d'état et fenêtres de la session nomade (incluse par l'en-tête quand une session nomade est active) %>
+<div id="nomade-conf" hidden
+     data-heartbeat="<%= nomade.heartbeatSecondes %>" data-polling="<%= nomade.pollingSecondes %>"
+     data-etat="<%= JSON.stringify(nomade) %>"></div>
+
+<div class="barre-nomade">
+  <span><strong>Session nomade</strong> · <span id="nomade-postes"></span></span>
+  <span>fin si inactivité dans <strong id="nomade-inactivite">–</strong>
+    <span id="nomade-verrouillage" hidden> · verrouillage de ce poste dans <strong id="nomade-verrouillage-reste">–</strong></span>
+    <span id="nomade-dernier" hidden> · ce poste est le dernier utilisé : pas de verrouillage</span>
+    · fin au plus tard à <strong id="nomade-finmax">–</strong></span>
+  <form method="post" action="/nomade/quitter" class="inline"><button class="lien" title="Les autres postes gardent la session">Quitter sur ce poste</button></form>
+</div>
+
+<dialog id="nomade-verrou" class="modale modale-nomade">
+  <h2>🔒 Session verrouillée sur ce poste</h2>
+  <p>Ce poste est resté inactif <%= nomade.verrouillageMinutes %> min pendant que vous utilisiez votre session sur un autre poste.</p>
+  <p>Présentez votre MIE pour reprendre ici (simple contact, sans code PIN).</p>
+  <div class="actions">
+    <button type="button" class="bouton" id="nomade-deverrouiller">Déverrouiller avec mon MIE</button>
+    <form method="post" action="/auth/logout" class="inline"><button class="bouton secondaire">Se déconnecter partout</button></form>
+  </div>
+  <p id="nomade-verrou-statut" class="meta" role="status"></p>
+</dialog>
+
+<dialog id="nomade-avert" class="modale modale-nomade">
+  <h2>⏳ Votre session va se terminer</h2>
+  <p>Aucune activité depuis presque <%= nomade.inactiviteMinutes %> min sur vos postes : la session se terminera
+    dans <strong id="nomade-avert-reste">–</strong> sur tous les postes.</p>
+  <div class="actions"><button type="button" class="bouton" id="nomade-continuer">Continuer la session</button></div>
+</dialog>
+
+<dialog id="nomade-fin" class="modale modale-nomade">
+  <h2>Session nomade terminée</h2>
+  <p>Motif : <strong id="nomade-fin-motif"></strong>.</p>
+  <p>La session est fermée sur tous vos postes, ainsi que la session du proxy PSC.</p>
+  <div class="actions"><a class="bouton" href="/">Retour à l'accueil</a></div>
+</dialog>
+
+<script src="/js/webauthn.js"></script>
+<script src="/js/nomade.js" defer></script>

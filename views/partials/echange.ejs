@@ -1,0 +1,13 @@
+<section class="carte">
+  <h2><%= typeof titreEchange !== 'undefined' && titreEchange ? titreEchange : 'Échange SOAP via le proxy' %></h2>
+  <p class="meta">HTTP <strong class="<%= echange.status === 200 ? 'ok' : 'ko' %>"><%= echange.status %></strong>
+    · <%= echange.durationMs %> ms · <code><%= echange.contentType || 'sans Content-Type' %></code></p>
+  <details>
+    <summary>Requête envoyée</summary>
+    <pre class="xml"><%= echange.requete %></pre>
+  </details>
+  <details <%= echange.status !== 200 ? 'open' : '' %>>
+    <summary>Réponse brute</summary>
+    <pre class="xml"><%= echange.reponse || '(vide)' %></pre>
+  </details>
+</section>

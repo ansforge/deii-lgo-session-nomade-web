@@ -1,0 +1,30 @@
+<%- include('partials/header', { titrePage: 'Contexte' }) %>
+<section class="carte">
+  <h1>Contexte du professionnel</h1>
+  <p><a class="bouton secondaire" href="#" data-ouvrir-lieu>Changer de lieu d'exercice / secteur</a></p>
+  <p class="meta"><%= lieux.length %> lieu(x) d'exercice repéré(s) dans la userinfo PSC.</p>
+
+  <h2>Valeurs injectées dans les assertions SAML</h2>
+  <table>
+    <tr><th>Identifiant national (NameID, Émetteur)</th><td><%= pro.nationalId %></td></tr>
+    <tr><th>Profession (rôle VIHF)</th><td><%= pro.profession ? pro.profession.code + ' — ' + pro.profession.displayName : '—' %></td></tr>
+    <tr><th>Spécialité ordinale (rôle VIHF)</th><td><%= pro.specialite ? pro.specialite.code + ' — ' + pro.specialite.displayName : '—' %></td></tr>
+    <tr><th>Secteur d'activité</th><td><%= pro.secteurActivite || '—' %></td></tr>
+    <tr><th>Identifiant_Structure (DMP)</th><td><%= pro.identifiantStructure || '—' %></td></tr>
+    <tr><th>identifiantFacturation (INSi, configuration)</th><td><%= pro.identifiantFacturation || '—' %></td></tr>
+    <tr><th>codeSpecialiteAMO (INSi, configuration)</th><td><%= pro.codeSpecialiteAMO || '—' %></td></tr>
+  </table>
+
+  <h2>Logiciel (configuration)</h2>
+  <table>
+    <tr><th>INSi — IDAM / version / nom</th><td><%= lps.insi.idam %> (R=<%= lps.insi.idamR %>) / <%= lps.insi.version %> / <%= lps.insi.nom %></td></tr>
+    <tr><th>DMP — LPS_ID / nom / version</th><td><%= lps.dmp.lpsId %> / <%= lps.dmp.nom %> / <%= lps.dmp.version %></td></tr>
+    <tr><th>DMP — homologation</th><td><%= lps.dmp.homologation %></td></tr>
+  </table>
+
+  <details>
+    <summary>Userinfo PSC brute</summary>
+    <pre class="xml"><%= userinfo %></pre>
+  </details>
+</section>
+<%- include('partials/footer') %>

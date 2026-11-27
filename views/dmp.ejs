@@ -1,0 +1,80 @@
+<%- include('partials/header', { titrePage: 'DMP' }) %>
+<%- include('partials/dmp-bandeau') %>
+<section class="carte">
+  <h1>DMP — test d'existence (TD0.2)</h1>
+  <p class="meta">Patient : <%= patient.libelle || '' %> INS <strong><%= patient.ins %></strong> (<%= patient.oid %>)
+    — <a href="/patient">autre patient</a></p>
+  <% if (patient.oidOrigine) { %>
+    <p class="meta">OID <%= patient.oidOrigine %> renvoyé par INSi remplacé par <%= patient.oid %>
+      (correspondance de test, <code>lps.dmp.correspondanceOid</code>).</p>
+  <% } %>
+
+  <% if (erreur) { %>
+    <p class="alerte"><%= erreur %></p>
+  <% } else if (resultat && resultat.fault) { %>
+    <div class="alerte">
+      <strong>SOAP Fault</strong> <%= resultat.fault.code %> <%= resultat.fault.subcode %><br>
+      <%= resultat.fault.reason %>
+      <% if (resultat.fault.detail) { %><pre><%= resultat.fault.detail %></pre><% } %>
+    </div>
+  <% } else if (resultat && resultat.erreur) { %>
+    <p class="alerte"><%= resultat.erreur %></p>
+  <% } else if (resultat) { %>
+    <p class="cr <%= resultat.queryResponseCode === 'OK' ? 'cr-00' : 'cr-01' %>">
+      Résultat <strong><%= resultat.queryResponseCode || '—' %></strong> <%= resultat.resultat %>
+      · acquittement <%= resultat.acquittement || '—' %></p>
+    <% if (resultat.queryResponseCode === 'OK') { %>
+      <div class="acces-dmp">
+        <p>Autorisation d'accès : <strong class="<%= resultat.autorisation === 'VALIDE' ? 'ok' : 'ko' %>"><%= resultat.autorisationLibelle || 'non communiquée' %></strong>
+          <% if (resultat.medecinTraitant) { %> · vous êtes <strong>médecin traitant DMP</strong><% } %></p>
+
+        <% if (resultat.autorisation === 'VALIDE') { %>
+          <p><%- include('partials/bouton-synthese') %></p>
+          <h2>Rechercher des documents (TD3.1)</h2>
+          <%- include('partials/dmp-recherche') %>
+        <% } else if (resultat.autorisation === 'INTERDITE') { %>
+          <p class="alerte">Le patient a bloqué votre accès à son DMP : consultation impossible.</p>
+        <% } else { %>
+          <h2>Ajouter une autorisation d'accès (TD0.3)</h2>
+          <% if (resultat.autorisation === 'EXPIREE') { %>
+            <p class="alerte">Votre autorisation d'accès a expiré : vous devez effectuer une nouvelle autorisation.</p>
+          <% } %>
+          <form method="post" action="/patient/dmp/autorisation" class="pile">
+            <label class="case"><input type="checkbox" name="consentement" required>
+              Le patient consent à la consultation de son DMP par moi-même.</label>
+            <div class="actions"><button class="bouton">Ajouter l'autorisation et consulter le DMP</button></div>
+          </form>
+        <% } %>
+      </div>
+    <% } %>
+
+    <% if (resultat.details.length) { %>
+      <ul><% resultat.details.forEach(function (d) { %><li><code><%= d.code %></code> <%= d.texte %></li><% }) %></ul>
+    <% } %>
+
+    <% if (resultat.patient) { %>
+      <h2>Patient dans le DMP</h2>
+      <table>
+        <tr><th>Identifiants</th><td><%= resultat.patient.ids.join(', ') %></td></tr>
+        <tr><th>Statut</th><td><%= resultat.patient.statut %></td></tr>
+        <tr><th>Nom</th><td><%= resultat.patient.nom %></td></tr>
+        <tr><th>Prénom(s)</th><td><%= resultat.patient.prenoms %></td></tr>
+        <tr><th>Sexe</th><td><%= resultat.patient.sexe %></td></tr>
+        <tr><th>Naissance</th><td><%= resultat.patient.naissance %></td></tr>
+      </table>
+    <% } %>
+
+    <% if (resultat.codes.length) { %>
+      <h2>Éléments codés de la réponse</h2>
+      <p class="meta">Statut du dossier, autorisation d'accès, etc. (tous les éléments portant un code).</p>
+      <table class="compact">
+        <tr><th>Élément</th><th>Code</th><th>Libellé</th><th>Valeur</th></tr>
+        <% resultat.codes.forEach(function (c) { %>
+          <tr><td><%= c.chemin %></td><td><code><%= c.code %></code></td><td><%= c.displayName %></td><td><%= c.value %></td></tr>
+        <% }) %>
+      </table>
+    <% } %>
+  <% } %>
+</section>
+<%- include('partials/echange') %>
+<%- include('partials/footer') %>

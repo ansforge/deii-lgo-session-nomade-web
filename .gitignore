@@ -1,0 +1,8 @@
+node_modules/
+# Configuration locale (secrets, identifiants) : partir de config/config.example.yml
+config/config.yml
+config/config.docker.yml
+data/
+*.log
+# Clé privée de l'appli (authentification auprès du proxy)
+config/app-key.pem

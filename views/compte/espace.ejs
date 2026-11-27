@@ -1,0 +1,90 @@
+<%- include('../partials/header', { titrePage: 'Mon compte' }) %>
+<%
+  const aDesCles = cles.length > 0;
+  const pscConfirme = Boolean(compte.psc_enrolement_confirme);
+  const fmt = (iso) => iso ? new Date(iso).toLocaleString('fr-FR') : '—';
+%>
+<section class="carte">
+  <h1>Mon compte</h1>
+  <% if (message) { %><p class="<%= message.type %>"><%= message.texte %></p><% } %>
+  <table>
+    <tr><th>Login</th><td><%= compte.login %></td></tr>
+    <tr><th>RPPS</th><td><%= compte.rpps %> <span class="meta">(identifiant PSC <%= compte.nationalId %>)</span></td></tr>
+    <tr><th>Nom</th><td><%= [compte.prenom, compte.nom].filter(Boolean).join(' ') || '—' %></td></tr>
+    <tr><th>Session Pro Santé Connect</th><td>
+      <% if (connecte && pro.nationalId === compte.nationalId) { %><span class="ok">connecté, rattachée à ce compte</span>
+      <% } else if (connecte) { %><span class="ko">connecté avec un autre identifiant (<%= pro.nationalId %>)</span>
+      <% } else { %>non connecté<% } %>
+    </td></tr>
+  </table>
+</section>
+
+<section class="carte">
+  <h2>Enrôlement du MIE FIDO</h2>
+  <ol class="parcours">
+    <li class="fait"><strong>Compte créé</strong> et rattaché au RPPS <%= compte.rpps %>.</li>
+
+    <li class="<%= aDesCles ? 'fait' : 'encours' %>">
+      <strong>Enrôler le MIE dans l'appli</strong>
+      <% if (aDesCles) { %>
+        <table class="compact">
+          <tr><th>MIE</th><th>Enrôlé le</th><th>Dernière utilisation</th><th>Transports</th><th></th></tr>
+          <% cles.forEach(function (c) { %>
+            <tr>
+              <td><%= c.libelle %></td><td><%= fmt(c.cree_le) %></td><td><%= fmt(c.derniere_utilisation) %></td>
+              <td><%= c.transports.join(', ') || '—' %></td>
+              <td>
+                <form method="post" action="/compte/cles/<%= encodeURIComponent(c.id) %>/supprimer" class="inline"
+                      data-confirmer="<%= 'Supprimer l\'enrôlement du MIE « ' + c.libelle + ' » dans l\'appli ?'
+                        + (cles.length === 1
+                            ? '\n\nC\'est votre seul MIE : vous ne pourrez plus reprendre ni déverrouiller une session nomade, et la confirmation de l\'enrôlement PSC sera retirée.'
+                            : '')
+                        + '\n\nL\'enrôlement sur le portail Pro Santé Connect n\'est pas modifié.' %>">
+                  <button class="bouton danger petit">Supprimer ce MIE</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </table>
+      <% } %>
+      <div class="ligne">
+        <input id="fido-libelle" placeholder="Libellé (ex. MIE bureau)" maxlength="60">
+        <button type="button" class="bouton <%= aDesCles ? 'secondaire' : '' %>" data-fido-enroler>
+          <%= aDesCles ? 'Enrôler un autre MIE' : 'Enrôler mon MIE' %></button>
+        <% if (aDesCles) { %><button type="button" class="bouton secondaire" data-fido-tester>Tester mon MIE</button><% } %>
+      </div>
+      <p id="fido-statut" class="meta" role="status"></p>
+    </li>
+
+    <li class="<%= pscConfirme ? 'fait' : (aDesCles ? 'encours' : 'avenir') %>">
+      <strong>Enrôler le même MIE sur le portail Pro Santé Connect</strong>
+      <p class="meta">L'enrôlement PSC est distinct : le MIE porte un credential pour l'appli et un autre pour PSC.</p>
+      <% if (portailPsc) { %>
+        <a class="bouton secondaire" href="<%= portailPsc %>" target="_blank" rel="noopener">Ouvrir le portail PSC ↗</a>
+      <% } else { %>
+        <p class="alerte">URL du portail PSC non configurée (<code>psc.portailEnrolementUrl</code>).</p>
+      <% } %>
+    </li>
+
+    <li class="<%= pscConfirme ? 'fait' : (aDesCles ? 'encours' : 'avenir') %>">
+      <strong>Confirmer l'enrôlement sur PSC</strong>
+      <% if (pscConfirme) { %>
+        <p>Confirmé le <%= fmt(compte.psc_enrolement_confirme) %>.</p>
+        <form method="post" action="/compte/psc-enrolement" class="inline">
+          <input type="hidden" name="confirme" value="non"><button class="lien">Annuler la confirmation</button></form>
+      <% } else { %>
+        <form method="post" action="/compte/psc-enrolement">
+          <input type="hidden" name="confirme" value="oui">
+          <button class="bouton" <%= aDesCles ? '' : 'disabled' %>>J'ai enrôlé mon MIE sur Pro Santé Connect</button>
+        </form>
+      <% } %>
+    </li>
+
+    <li class="<%= pscConfirme ? (connecte ? 'fait' : 'encours') : 'avenir' %>">
+      <strong>Se connecter avec Pro Santé Connect</strong> (MIE FIDO), via le proxy.
+      <% if (pscConfirme && !connecte) { %><div class="ligne"><%- include('../partials/bouton-psc') %></div><% } %>
+    </li>
+  </ol>
+</section>
+<script src="/js/webauthn.js"></script>
+<%- include('../partials/footer') %>

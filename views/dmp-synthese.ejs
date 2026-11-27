@@ -1,0 +1,96 @@
+<%- include('partials/header', { titrePage: 'Synthèse médicale' }) %>
+<%
+  const jour = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) : '—';
+  const dateHl7 = (v) => (v || '').replace(/^(\d{4})(\d{2})(\d{2}).*$/, '$3/$2/$1');
+%>
+<%- include('partials/dmp-bandeau') %>
+
+<% if (mode === 'vsm') { %>
+  <section class="carte synthese">
+    <h1>Synthèse médicale</h1>
+    <p class="meta">Volet de Synthèse Médicale (VSM) du DMP : « <%= vsm.titre || cda.titre %> »
+      · établi le <%= cda.date ? dateHl7(cda.date) : jour(vsm.debutActe || vsm.creation) %>
+      <% if (cda.auteur || (vsm.auteurs[0] && vsm.auteurs[0].personne)) { %> par <%= cda.auteur || vsm.auteurs[0].personne %><% } %>
+      · déposé le <%= jour(vsm.creation) %></p>
+
+    <% if (sections.length) { %>
+      <% sections.forEach(function (s) { %>
+        <div class="bloc-vsm">
+          <h2><%= s.titre %></h2>
+          <% if (s.lignes.length) { %>
+            <ul><% s.lignes.forEach(function (l) { %><li><%= l %></li><% }) %></ul>
+          <% } else { %><p class="meta">Non renseigné.</p><% } %>
+        </div>
+      <% }) %>
+    <% } else { %>
+      <p class="alerte">Les sections attendues (pathologies, antécédents, traitements, allergies) n'ont pas été trouvées dans ce VSM<%= cda.nonStructure ? ' : document non structuré' : '' %>.</p>
+    <% } %>
+
+    <p class="ligne">
+      <a class="bouton secondaire" href="/patient/dmp/parcours">Voir aussi le parcours de soins</a>
+      <span class="meta">documents du DMP regroupés par type, spécialité et structure (une recherche TD3.1)</span>
+    </p>
+
+    <details>
+      <summary>Document complet (toutes les sections)</summary>
+      <% (function afficher(liste, niveau) { liste.forEach(function (s) { %>
+        <div class="section-cda" style="margin-left: <%= niveau * 16 %>px">
+          <h3><%= s.titre %> <small class="meta"><%= s.code %></small></h3>
+          <% s.lignes.forEach(function (l) { %><p><%= l %></p><% }) %>
+        </div>
+        <% afficher(s.sousSections, niveau + 1); %>
+      <% }) })(cda.sections, 0); %>
+    </details>
+  </section>
+<% } else { %>
+  <section class="carte synthese">
+    <h1>Synthèse du parcours de soins</h1>
+    <% if (motif) { %>
+      <p class="cr cr-01">Pas de Volet de Synthèse Médicale exploitable (<%= motif %>) : synthèse établie à partir des
+        seules métadonnées des documents du DMP. Elle décrit le parcours de soins, pas les pathologies.</p>
+    <% } else { %>
+      <p class="meta">Établie à partir des métadonnées des documents du DMP : elle décrit le parcours de soins, pas les pathologies.</p>
+      <p><a class="bouton secondaire" href="/patient/dmp/synthese">Revenir à la synthèse médicale</a></p>
+    <% } %>
+    <% erreurs.forEach(function (e) { %><p class="alerte"><strong><%= e.code %></strong> <%= e.contexte %></p><% }) %>
+
+    <% if (synthese && synthese.total) { %>
+      <p><strong><%= synthese.total %></strong> document(s) actif(s)<% if (synthese.premier) { %>, depuis le <%= jour(synthese.premier) %><% } %>
+        <% if (synthese.documentsPatient) { %> · dont <%= synthese.documentsPatient %> déposé(s) par le patient<% } %>.</p>
+
+      <div class="grille-synthese">
+        <div>
+          <h2>Par type de document</h2>
+          <table class="compact"><tr><th>Type</th><th>Nombre</th><th>Dernier</th></tr>
+            <% synthese.parType.forEach(function (g) { %><tr><td><%= g.libelle %></td><td><%= g.nombre %></td><td><%= jour(g.dernier) %></td></tr><% }) %>
+          </table>
+        </div>
+        <div>
+          <h2>Par spécialité de l'auteur</h2>
+          <% if (synthese.parSpecialite.length) { %>
+            <table class="compact"><tr><th>Spécialité</th><th>Nombre</th><th>Dernier</th></tr>
+              <% synthese.parSpecialite.forEach(function (g) { %><tr><td><%= g.libelle %></td><td><%= g.nombre %></td><td><%= jour(g.dernier) %></td></tr><% }) %>
+            </table>
+          <% } else { %><p class="meta">Spécialités non renseignées.</p><% } %>
+          <h2>Par structure</h2>
+          <table class="compact"><tr><th>Structure</th><th>Nombre</th></tr>
+            <% synthese.parStructure.slice(0, 8).forEach(function (g) { %><tr><td><%= g.libelle %></td><td><%= g.nombre %></td></tr><% }) %>
+          </table>
+        </div>
+      </div>
+
+      <h2>Documents les plus récents</h2>
+      <ul>
+        <% synthese.recents.forEach(function (d) { %>
+          <li><%= jour(d.debutActe || d.creation) %> — <strong><%= d.titre || '(sans titre)' %></strong>
+            <small class="meta"><%= d.type ? (d.type.libelle || d.type.code) : '' %><%= d.auteurs[0] ? ' · ' + (d.auteurs[0].personne || d.auteurs[0].structure) : '' %></small></li>
+        <% }) %>
+      </ul>
+    <% } else if (synthese) { %>
+      <p>Aucun document actif dans ce DMP.</p>
+    <% } %>
+  </section>
+<% } %>
+
+<% echanges.forEach(function (e) { %><%- include('partials/echange', { echange: e, titreEchange: e.titreEchange }) %><% }) %>
+<%- include('partials/footer') %>

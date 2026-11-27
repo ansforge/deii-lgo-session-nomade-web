@@ -1,0 +1,12 @@
+<%# Indication de consultation du DMP du patient (EX_3.1-1075) et navigation entre les écrans DMP %>
+<div class="bandeau-dmp" role="note">
+  <div><strong>DMP · Mon espace santé</strong> — consultation du DMP de
+    <%= patient.libelle || 'votre patient' %> (INS <%= patient.ins %>)</div>
+  <nav class="nav-dmp" aria-label="Navigation DMP">
+    <% const ici = typeof cheminActuel !== 'undefined' ? cheminActuel.split('?')[0] : ''; %>
+    <% [['/patient/dmp', 'Accès au DMP'], ['/patient/dmp/documents', 'Documents'], ['/patient/dmp/synthese', 'Synthèse médicale'], ['/patient/dmp/parcours', 'Parcours de soins']].forEach(function (l) { %>
+      <a href="<%= l[0] %>" <%- ici === l[0] ? 'aria-current="page"' : '' %>><%= l[1] %></a>
+    <% }) %>
+    <a href="/patient">Autre patient</a>
+  </nav>
+</div>

@@ -1,0 +1,43 @@
+<%- include('partials/header', { titrePage: 'Accueil' }) %>
+<% if (!connecte) { %>
+  <section class="carte centre">
+    <h1>Bienvenue</h1>
+    <p>Connectez-vous avec votre e-CPS ou votre MIE FIDO. L'authentification passe par le proxy EDC PSC,
+      qui réalise ensuite les token exchanges vers le DMP et DESIR (INSi).</p>
+    <%- include('partials/bouton-psc') %>
+  </section>
+  <section class="carte centre">
+    <h2>Reprendre ma session nomade</h2>
+    <p>Déjà connecté sur un autre poste ? Reprenez votre session ici avec votre MIE, sans repasser par
+      Pro Santé Connect (simple contact, sans code PIN).</p>
+    <button type="button" class="bouton" data-nomade-reprise>Reprendre ma session avec mon MIE</button>
+    <p id="fido-statut" class="meta" role="status"></p>
+  </section>
+  <script src="/js/webauthn.js"></script>
+  <section class="carte centre">
+    <% if (compte) { %>
+      <h2>Compte <%= compte.login %></h2>
+      <p>Vous êtes connecté par login et mot de passe : vous pouvez
+        <a href="/compte">enrôler votre MIE FIDO</a>. Les API INSi et DMP nécessitent la connexion Pro Santé Connect.</p>
+    <% } else { %>
+      <h2>Première utilisation (session nomade)</h2>
+      <p>Créez un compte rattaché à votre RPPS, puis enrôlez votre MIE FIDO dans l'appli et sur Pro Santé Connect.</p>
+      <a class="bouton secondaire" href="/compte/inscription">Créer un compte</a>
+      <a class="bouton secondaire" href="/compte/connexion">Connexion par login</a>
+    <% } %>
+  </section>
+<% } else { %>
+  <section class="carte">
+    <h1>Bonjour <%= pro.prenom %> <%= pro.nom %></h1>
+    <%- include('partials/activite') %>
+    <p>Parcours patient :</p>
+    <ol class="etapes">
+      <li>consultation du dossier local (simulé) ;</li>
+      <li>vérification de l'identité sur le téléservice <strong>INSi</strong> (identitovigilance) ;</li>
+      <li>consultation du <strong>DMP</strong> avec l'INS qualifié.</li>
+    </ol>
+    <a class="bouton" href="/patient">Recevoir un patient</a>
+    <% if (compte) { %><a class="bouton secondaire" href="/compte">Mon compte et mon MIE</a><% } %>
+  </section>
+<% } %>
+<%- include('partials/footer') %>

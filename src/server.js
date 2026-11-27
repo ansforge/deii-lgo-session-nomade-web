@@ -1,0 +1,111 @@
+import path from 'node:path';
+import express from 'express';
+import session from 'express-session';
+import { loadConfig, ROOT } from './config.js';
+import { ProxyClient, ProxyError } from './proxyClient.js';
+import { authRouter } from './routes/auth.js';
+import { patientRouter, contexteRouter } from './routes/patient.js';
+import { contexteProfessionnel, listActivites } from './psc/professionnel.js';
+import { openDb } from './db.js';
+import { Comptes } from './comptes.js';
+import { Fido } from './fido.js';
+import { compteRouter, fidoRouter } from './routes/compte.js';
+import { SessionsNomades } from './nomade.js';
+import { CleApplication } from './cleApplication.js';
+import { nomadeMiddleware, nomadeRouter, verrouGate } from './routes/nomade.js';
+
+const cfg = loadConfig();
+const proxy = new ProxyClient(cfg);
+// Authentification de l'appli auprès du proxy (code à usage unique + JWT signé)
+const cleApplication = cfg.proxy.appId
+  ? new CleApplication(path.resolve(ROOT, cfg.proxy.cleApplication || 'config/app-key.pem'))
+  : null;
+if (cleApplication) proxy.setCleApplication(cleApplication);
+const db = openDb(path.resolve(ROOT, cfg.app.dataDir || 'data', 'lps-poc.db'));
+const comptes = new Comptes(db);
+const fido = new Fido(db, cfg);
+const nomade = new SessionsNomades(db, cfg, { proxy });
+const app = express();
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(ROOT, 'views'));
+app.disable('x-powered-by');
+app.use(express.static(path.join(ROOT, 'public')));
+app.use(express.urlencoded({ extended: false }));
+
+app.use(
+  session({
+    name: 'lps.sid',
+    secret: cfg.app.sessionSecret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: cfg.app.publicUrl.startsWith('https://') },
+  })
+);
+
+// Session nomade : recharge la session partagée, applique fin / verrouillage, note l'activité
+app.use(nomadeMiddleware(nomade, cfg));
+
+// Données communes aux vues
+app.use((req, res, next) => {
+  const ui = req.session.userinfo;
+  res.locals.connecte = Boolean(req.session.proxySessionId && ui);
+  res.locals.pro = res.locals.connecte ? contexteProfessionnel(ui, req.session.choixActivite, cfg) : null;
+  res.locals.lieux = res.locals.connecte ? listActivites(ui) : [];
+  res.locals.choixLieuRequis = res.locals.connecte && Boolean(req.session.choixLieuRequis);
+  res.locals.choixActivite = req.session.choixActivite || {};
+  res.locals.cheminActuel = req.method === 'GET' ? req.originalUrl : '/';
+  res.locals.cfg = { proxyUrl: cfg.proxy.publicUrl, clientId: cfg.proxy.clientId };
+  res.locals.compte = req.session.compteId ? comptes.parId(req.session.compteId) : null;
+  if (req.session.compteId && !res.locals.compte) delete req.session.compteId; // compte supprimé de la base
+  res.locals.alerteCompte = req.session.alerteCompte || null;
+  res.locals.nomade ||= null;
+  res.locals.nomadeTermine = req.session.nomadeTermine || null;
+  next();
+});
+app.use(verrouGate);
+
+app.get('/', (req, res) => res.render('index'));
+app.use('/auth', authRouter({ cfg, proxy, comptes, nomade }));
+app.use('/compte', compteRouter({ cfg, comptes, fido }));
+app.use('/fido', fidoRouter({ comptes, fido }));
+app.use('/nomade', nomadeRouter({ cfg, comptes, fido, nomade }));
+app.use('/patient', patientRouter({ cfg, proxy }));
+app.use('/contexte', contexteRouter({ cfg, nomade }));
+
+// Fins de session (et fermeture de la session du proxy) même sans requête des postes
+setInterval(() => nomade.balayer(), 15000).unref();
+
+app.use((req, res) => res.status(404).render('error', { titre: 'Page introuvable', message: req.path }));
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error('[erreur]', err.message);
+  let message = err.message;
+  if (err instanceof ProxyError && err.response?.status === 401) {
+    message = 'La session du proxy a expiré ou est inconnue : reconnectez-vous via Pro Santé Connect.';
+  } else if (err.name === 'TimeoutError') {
+    message = `Pas de réponse du proxy (${cfg.proxy.url}) dans le délai imparti.`;
+  } else if (err.cause?.code === 'ECONNREFUSED') {
+    message = `Proxy injoignable à ${cfg.proxy.url} : est-il démarré ?`;
+  }
+  res.status(500).render('error', { titre: 'Erreur', message });
+});
+
+app.listen(cfg.app.port, () => {
+  console.log(`POC LPS web : ${cfg.app.publicUrl} (proxy : ${cfg.proxy.url}, client_id : ${cfg.proxy.clientId})`);
+  console.log(`FIDO : rpId ${fido.rp.id}, origine ${fido.rp.origin}`);
+  if (cleApplication) {
+    console.log(
+      `Authentification auprès du proxy : appId ${cfg.proxy.appId}, code à usage unique + JWT signé ES256` +
+        (cleApplication.creee ? ' (nouvelle clé générée)' : '')
+    );
+    console.log(`  clé publique à déclarer dans le proxy : ${cleApplication.fichierPublic}`);
+  } else {
+    console.log('Authentification auprès du proxy : désactivée (proxy.appId absent) : proxy_session_id dans l\'URL');
+  }
+  console.log(
+    `Session nomade : durée max ${nomade.dureeMaxMs / 60000} min, fin après ${nomade.inactiviteMs / 60000} min d'inactivité, ` +
+      `verrouillage d'un poste après ${nomade.verrouillageMs / 60000} min`
+  );
+});

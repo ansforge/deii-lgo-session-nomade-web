@@ -1,0 +1,17 @@
+<%- include('partials/header', { titrePage: 'Autorisation DMP' }) %>
+<%- include('partials/dmp-bandeau') %>
+<section class="carte">
+  <h1>Autorisation d'accès au DMP refusée (TD0.3)</h1>
+  <% const r = echange.resultat; %>
+  <% if (echange.erreur) { %>
+    <p class="alerte"><%= echange.erreur %></p>
+  <% } else if (r && r.fault) { %>
+    <div class="alerte"><strong>SOAP Fault</strong> <%= r.fault.code %> <%= r.fault.subcode %><br><%= r.fault.reason %>
+      <% if (r.fault.detail) { %><pre><%= r.fault.detail %></pre><% } %></div>
+  <% } else if (r) { %>
+    <p class="alerte">Statut <strong><%= r.status || '—' %></strong> <%= r.context || r.erreur || '' %></p>
+  <% } %>
+  <p><a href="/patient">Retour au patient</a></p>
+</section>
+<%- include('partials/echange', { titreEchange: 'Échange TD0.3 (setAuthorization)' }) %>
+<%- include('partials/footer') %>

@@ -1,0 +1,12 @@
+<%- include('../partials/header', { titrePage: 'Connexion' }) %>
+<section class="carte etroite">
+  <h1>Connexion par login et mot de passe</h1>
+  <% if (erreur) { %><p class="alerte"><%= erreur %></p><% } %>
+  <form method="post" action="/compte/connexion" class="pile">
+    <label>Login <input name="login" required autocomplete="username" value="<%= login %>" autofocus></label>
+    <label>Mot de passe <input type="password" name="motDePasse" required autocomplete="current-password"></label>
+    <div class="actions"><button class="bouton">Se connecter</button></div>
+  </form>
+  <p>Pas encore de compte ? <a href="/compte/inscription">Créer un compte</a></p>
+</section>
+<%- include('../partials/footer') %>

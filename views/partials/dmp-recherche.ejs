@@ -1,0 +1,12 @@
+<%# Critères de recherche TD3.1 (EX_3.1-1011, EX_3.1-1030) %>
+<form method="get" action="/patient/dmp/documents" class="grille">
+  <label>Actes depuis le
+    <input type="date" name="depuis" value="<%= criteres.depuis || '' %>">
+  </label>
+  <label>Type de document (code^^OID, facultatif)
+    <input name="typeCode" value="<%= criteres.typeCode || '' %>" placeholder="11488-4^^2.16.840.1.113883.6.1" autocomplete="off">
+  </label>
+  <label class="case"><input type="checkbox" name="archives" <%= criteres.archives ? 'checked' : '' %>> afficher les documents archivés</label>
+  <label class="case"><input type="checkbox" name="obsoletes" <%= criteres.obsoletes ? 'checked' : '' %>> afficher les anciennes versions (obsolètes / remplacées)</label>
+  <div class="actions"><button class="bouton">Rechercher les documents</button></div>
+</form>

@@ -1,0 +1,24 @@
+{
+  "name": "lps-poc-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "POC LPS web : appels INSi (DESIR) et DMP via le proxy EDC PSC, session nomade FIDO",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "express-session": "^1.18.2",
+    "fast-xml-parser": "^5.2.5",
+    "yaml": "^2.8.0"
+  }
+}

@@ -1,0 +1,7 @@
+<% if (pro) { %>
+<p class="meta">Professionnel : <strong><%= pro.prenom %> <%= pro.nom %></strong>
+  (<%= pro.nationalId %>) · <%= pro.profession ? pro.profession.displayName : 'profession ?' %>
+  · <%= pro.structureLibelle || 'structure' %> <%= pro.identifiantStructure %>
+  · secteur <strong><%= pro.secteurActivite || 'non choisi' %></strong>
+  — <a href="#" data-ouvrir-lieu>changer de lieu d'exercice</a></p>
+<% } %>

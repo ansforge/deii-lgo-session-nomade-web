@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= typeof titrePage !== 'undefined' ? titrePage + ' — ' : '' %>POC LPS web</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header class="bandeau">
+  <a class="marque" href="/">POC LPS web <span>· via proxy EDC PSC</span></a>
+  <nav>
+    <% if (connecte) { %>
+      <a href="/patient">Patient</a>
+      <a href="#" data-ouvrir-lieu>Lieu d'exercice</a>
+      <a href="/contexte">Contexte</a>
+    <% } %>
+    <% if (compte) { %><a href="/compte">Mon compte</a><% } %>
+    <% if (connecte || compte) { %>
+      <span class="qui" title="<%= connecte ? 'PSC : ' + pro.nationalId : 'compte ' + compte.login %>">
+        <%= connecte ? pro.prenom + ' ' + pro.nom : compte.login %>
+        <span class="pastilles"><% if (connecte) { %><span class="pastille psc">PSC</span><% } %><% if (compte) { %><span class="pastille cpt">compte</span><% } %></span>
+      </span>
+      <form method="post" action="/auth/logout" class="inline"><button class="lien"
+        <%= nomade ? 'title="Termine la session nomade sur tous les postes"' : '' %>><%= nomade ? 'Se déconnecter (tous les postes)' : 'Se déconnecter' %></button></form>
+    <% } else { %>
+      <a href="/compte/connexion">Connexion par login</a>
+      <a href="/compte/inscription">Créer un compte</a>
+    <% } %>
+  </nav>
+</header>
+<% if (nomade) { %><%- include('nomade') %><% } %>
+<% if (nomadeTermine) { %>
+  <div class="bandeau-alerte">
+    <span>Session nomade terminée : <%= nomadeTermine %>.</span>
+    <form method="post" action="/nomade/message/fermer" class="inline"><button class="lien" title="Fermer">✕</button></form>
+  </div>
+<% } %>
+<% if (alerteCompte) { %>
+  <div class="bandeau-alerte">
+    <span><%= alerteCompte %></span>
+    <form method="post" action="/auth/alerte/fermer" class="inline"><button class="lien" title="Fermer">✕</button></form>
+  </div>
+<% } %>
+<% if (connecte) { %><%- include('lieu') %><% } %>
+<main>
