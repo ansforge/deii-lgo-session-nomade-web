@@ -1,5 +1,24 @@
 <%- include('partials/header', { titrePage: 'Accueil' }) %>
-<% if (!connecte) { %>
+<% if (horsPsc && compte) { %>
+  <section class="carte">
+    <h1>Bonjour <%= [compte.prenom, compte.nom].filter(Boolean).join(' ') || compte.login %></h1>
+    <p class="meta">Accès hors Pro Santé Connect avec votre MIE (compte <strong><%= compte.login %></strong>,
+      RPPS <%= compte.rpps %>).</p>
+    <p>Parcours patient :</p>
+    <ol class="etapes">
+      <li>consultation du dossier local (simulé) ;</li>
+      <li>vérification de l'identité sur le téléservice <strong>INSi</strong> — <em>indisponible hors PSC</em> ;</li>
+      <li>consultation du <strong>DMP</strong> avec l'INS qualifié — <em>indisponible hors PSC</em>.</li>
+    </ol>
+    <a class="bouton" href="/patient">Recevoir un patient</a>
+    <a class="bouton secondaire" href="/compte">Mon compte et mon MIE</a>
+  </section>
+  <section class="carte centre">
+    <h2>Pro Santé Connect de nouveau disponible ?</h2>
+    <p>Connectez-vous pour retrouver INSi, le DMP et la session nomade.</p>
+    <%- include('partials/bouton-psc') %>
+  </section>
+<% } else if (!connecte) { %>
   <section class="carte centre">
     <h1>Bienvenue</h1>
     <p>Connectez-vous avec votre e-CPS ou votre MIE FIDO. L'authentification passe par le proxy EDC PSC,
@@ -13,7 +32,7 @@
     <button type="button" class="bouton" data-nomade-reprise>Reprendre ma session avec mon MIE</button>
     <p id="fido-statut" class="meta" role="status"></p>
   </section>
-  <% if (horsPscActif && !horsPsc) { %>
+  <% if (horsPscActif) { %>
   <section class="carte centre">
     <h2>Pro Santé Connect indisponible ?</h2>
     <p>Accédez à l'appli avec votre MIE enrôlé et son code PIN, sans passer par PSC.
@@ -26,13 +45,7 @@
   <% } %>
   <script src="/js/webauthn.js"></script>
   <section class="carte centre">
-    <% if (compte && horsPsc) { %>
-      <h2>Accès hors Pro Santé Connect — compte <%= compte.login %></h2>
-      <p>Vous êtes authentifié par votre MIE. Disponible : <a href="/compte">mon compte et mes MIE</a>,
-        <a href="/patient">l'écran patient</a> (saisie). Indisponible : INSi et DMP.</p>
-      <p>Dès que Pro Santé Connect est de nouveau disponible :</p>
-      <%- include('partials/bouton-psc') %>
-    <% } else if (compte) { %>
+    <% if (compte) { %>
       <h2>Compte <%= compte.login %></h2>
       <p>Vous êtes connecté par login et mot de passe : vous pouvez
         <a href="/compte">enrôler votre MIE FIDO</a>. Les API INSi et DMP nécessitent la connexion Pro Santé Connect.</p>
