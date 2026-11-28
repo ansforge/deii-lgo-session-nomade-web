@@ -20,7 +20,7 @@ export function horsPscMiddleware(acces) {
       console.log(`[hors PSC] session terminée : ${MOTIFS_HORS_PSC[motif]}`);
       return next();
     }
-    etat.derniereActivite = Date.now();
+    if (!req.sansActivite) etat.derniereActivite = Date.now(); // consultation d'état du client lourd : pas une activité
     res.locals.horsPsc = { ...etat, inactiviteMinutes: acces.inactiviteMs / 60000 };
     next();
   };

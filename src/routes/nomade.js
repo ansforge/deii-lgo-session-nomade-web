@@ -42,7 +42,7 @@ export function nomadeMiddleware(nomade, cfg) {
       verrouillageMinutes: s.verrouillageMinutes ?? 10,
     };
 
-    if (etat.statut !== 'verrouille' && req.path !== '/nomade/etat') nomade.activite(nomadId, posteId);
+    if (etat.statut !== 'verrouille' && req.path !== '/nomade/etat' && !req.sansActivite) nomade.activite(nomadId, posteId);
     next();
   };
 }
@@ -51,7 +51,8 @@ export function nomadeMiddleware(nomade, cfg) {
 export function verrouGate(req, res, next) {
   const etat = res.locals.nomade;
   if (etat?.statut !== 'verrouille') return next();
-  if (req.path.startsWith('/nomade/') || req.path === '/auth/logout') return next();
+  // Client lourd : il peut toujours quitter la session (le déverrouillage passe par le navigateur)
+  if (req.path.startsWith('/nomade/') || req.path === '/auth/logout' || req.path === '/poste/api/quitter') return next();
   if (req.accepts(['html', 'json']) === 'json') return res.status(440).json(etat);
   res.status(423).render('nomade/verrouille');
 }

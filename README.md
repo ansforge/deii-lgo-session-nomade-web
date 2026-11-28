@@ -56,6 +56,25 @@ cookies et joue le rôle d'un poste.
   une session normale (compte retrouvé par le RPPS, session nomade créée).
 - Configuration : section `accesHorsPsc` (`actif`, `userVerification`, `dureeMaxMinutes`, `inactiviteMinutes`).
 
+### Client lourd (architecture mixte navigateur + client lourd + serveur)
+
+Un client lourd de démonstration (Electron) est fourni dans [client-lourd/](client-lourd/README.md).
+L'authentification (PSC, MIE de la session nomade, accès hors PSC) se fait **dans le navigateur
+système** ; le client reçoit un code sur son adresse locale `127.0.0.1` et l'échange avec PKCE contre
+un **jeton poste**. Le client devient un **poste de la session nomade** (mode « client ») : verrouillage,
+inactivité, durée maximale et fin de session s'appliquent comme pour un navigateur. Les jetons PSC
+restent sur le serveur.
+
+- `GET /poste/connexion` : ouverte par le client (`redirect_uri` loopback, `state`, `code_challenge` S256,
+  `libelle`, `mode=nomade` pour changer d'utilisateur ou déverrouiller), puis `/poste/autoriser` :
+  authentification si besoin et consentement ; redirection vers `http://127.0.0.1:<port>/retour?code=…&state=…`.
+- `POST /poste/jeton` : `code` + `code_verifier` + `redirect_uri` → `access_token` (Bearer, opaque).
+- `/poste/api/*` (jeton Bearer, JSON) : `session`, `activite`, `insi`, `dmp` (TD0.2), `quitter`.
+  401 : session terminée ; 440 : poste verrouillé ; 503 : hors PSC ; 409 : lieu d'exercice à choisir.
+- Code à usage unique (60 s), redirect_uri limité à `127.0.0.1` / `[::1]` et au chemin déclaré,
+  jetons gardés en mémoire (empreinte SHA-256) : un redémarrage de l'appli impose de reconnecter le client.
+- Configuration : section `clientLourd` (`actif`, `cheminsRetour`, `codeSecondes`, `jetonDureeMaxMinutes`).
+
 ## Démarrage en local
 
 Prérequis : Node.js 22 ou plus, proxy EDC PSC démarré sur `http://localhost:8080` (avec la route `/userinfo`).

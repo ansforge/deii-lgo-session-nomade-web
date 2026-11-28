@@ -66,6 +66,16 @@ accesHorsPsc:
   dureeMaxMinutes: 240
   inactiviteMinutes: 5        # par défaut : sessionNomade.inactiviteMinutes
 
+# Client lourd (architecture mixte) : le client ouvre le navigateur sur /poste/connexion, reçoit un code
+# sur son adresse de retour locale http://127.0.0.1:<port libre><chemin> (RFC 8252), l'échange avec PKCE
+# sur /poste/jeton contre un jeton poste. Section facultative (valeurs par défaut ci-dessous).
+clientLourd:
+  actif: true
+  cheminsRetour: [/retour]     # chemins de retour acceptés sur 127.0.0.1 / [::1] (port libre)
+  demandeMinutes: 10           # durée d'une demande de connexion dans le navigateur
+  codeSecondes: 60             # validité du code à usage unique
+  jetonDureeMaxMinutes: 240    # par défaut : sessionNomade.dureeMaxMinutes
+
 psc:
   # Portail PSC où l'utilisateur enrôle sa MIE (environnement BAS) : URL à confirmer
   portailEnrolementUrl: https://wallet.bas.psc.esante.gouv.fr

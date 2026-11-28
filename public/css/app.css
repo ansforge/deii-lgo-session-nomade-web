@@ -136,3 +136,11 @@ details.meta-doc summary { font-size: .78rem; }
 .nav-dmp a { color: var(--bleu); text-decoration: none; padding: 2px 0; border-bottom: 2px solid transparent; }
 .nav-dmp a:hover { border-bottom-color: var(--bord); }
 .nav-dmp a[aria-current="page"] { font-weight: bold; border-bottom-color: var(--bleu); }
+
+/* Client lourd : page de connexion / consentement */
+.carte.poste { max-width: 900px; margin-left: auto; margin-right: auto; }
+.carte .actions { margin: 16px 0 4px; display: flex; gap: 10px; flex-wrap: wrap; }
+.choix-connexion { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 12px 0 16px; }
+.choix-connexion > div { border: 1px solid var(--bord); border-radius: 6px; padding: 12px 14px; text-align: center; }
+.choix-connexion h2 { font-size: 1.05rem; margin-top: 0; }
+.choix-connexion .bouton-psc img { height: 54px; }

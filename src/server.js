@@ -15,6 +15,8 @@ import { CleApplication } from './cleApplication.js';
 import { nomadeMiddleware, nomadeRouter, verrouGate } from './routes/nomade.js';
 import { AccesHorsPsc } from './horsPsc.js';
 import { horsPscMiddleware, horsPscRouter } from './routes/horsPsc.js';
+import { ClientsLourds } from './clientLourd.js';
+import { jetonPosteMiddleware, retourDemandePoste, posteRouter } from './routes/poste.js';
 
 const cfg = loadConfig();
 const proxy = new ProxyClient(cfg);
@@ -28,6 +30,7 @@ const comptes = new Comptes(db);
 const fido = new Fido(db, cfg);
 const nomade = new SessionsNomades(db, cfg, { proxy });
 const accesHorsPsc = new AccesHorsPsc(cfg);
+const clientsLourds = new ClientsLourds(cfg);
 const app = express();
 
 app.set('view engine', 'ejs');
@@ -35,6 +38,9 @@ app.set('views', path.join(ROOT, 'views'));
 app.disable('x-powered-by');
 app.use(express.static(path.join(ROOT, 'public')));
 app.use(express.urlencoded({ extended: false }));
+
+// Client lourd : jeton poste (Bearer) sur /poste/api/*, à la place du cookie de session
+app.use(jetonPosteMiddleware(clientsLourds));
 
 app.use(
   session({
@@ -73,6 +79,7 @@ app.use((req, res, next) => {
 });
 app.use(verrouGate);
 
+app.use(retourDemandePoste(clientsLourds));
 app.get('/', (req, res) => res.render('index'));
 app.use('/auth', authRouter({ cfg, proxy, comptes, nomade }));
 app.use('/compte', compteRouter({ cfg, comptes, fido }));
@@ -81,9 +88,13 @@ app.use('/nomade', nomadeRouter({ cfg, comptes, fido, nomade }));
 app.use('/hors-psc', horsPscRouter({ comptes, fido, acces: accesHorsPsc }));
 app.use('/patient', patientRouter({ cfg, proxy }));
 app.use('/contexte', contexteRouter({ cfg, nomade }));
+app.use('/poste', posteRouter({ cfg, clients: clientsLourds, nomade, proxy, acces: accesHorsPsc }));
 
 // Fins de session (et fermeture de la session du proxy) même sans requête des postes
-setInterval(() => nomade.balayer(), 15000).unref();
+setInterval(() => {
+  nomade.balayer();
+  clientsLourds.purger();
+}, 15000).unref();
 
 app.use((req, res) => res.status(404).render('error', { titre: 'Page introuvable', message: req.path }));
 
@@ -122,5 +133,10 @@ app.listen(cfg.app.port, () => {
       ? `Accès hors PSC (MIE, userVerification ${accesHorsPsc.userVerification}) : durée max ${accesHorsPsc.dureeMaxMs / 60000} min, ` +
           `fin après ${accesHorsPsc.inactiviteMs / 60000} min d'inactivité, sans les API PSC`
       : 'Accès hors PSC : désactivé'
+  );
+  console.log(
+    clientsLourds.actif
+      ? `Client lourd : ${cfg.app.publicUrl}/poste/connexion (retour http://127.0.0.1:<port>${clientsLourds.chemins[0]}, PKCE S256)`
+      : 'Client lourd : désactivé'
   );
 });

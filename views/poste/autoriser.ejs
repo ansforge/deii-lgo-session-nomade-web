@@ -1,0 +1,58 @@
+<%- include('../partials/header', { titrePage: 'Connexion du client lourd' }) %>
+<section class="carte poste">
+  <h1>🖥️ Connexion du client lourd</h1>
+  <p>L'application <strong><%= demande.libelle %></strong> installée sur ce poste demande l'accès à votre session.
+    Le code d'accès lui sera renvoyé sur son adresse locale <code>127.0.0.1:<%= port %></code>.</p>
+  <% if (demande.mode === 'nomade') { %>
+    <p class="meta">Changement d'utilisateur sur le poste : présentez votre MIE (ou connectez-vous avec Pro Santé Connect).</p>
+  <% } %>
+
+  <% if (navigateur.pret) { %>
+    <p>Connecté en tant que
+      <strong><%= connecte ? pro.prenom + ' ' + pro.nom : [compte?.prenom, compte?.nom].filter(Boolean).join(' ') || compte?.login %></strong>
+      <% if (navigateur.type === 'horsPsc') { %>
+        — <span class="pastille hors-psc">hors PSC</span> : le client n'aura pas accès à INSi ni au DMP.
+      <% } else { %>
+        — <span class="pastille psc">PSC</span> session nomade : le client devient un poste de votre session
+        (verrouillage, inactivité et fin de session comme dans un navigateur).
+      <% } %>
+    </p>
+    <div class="actions">
+      <form method="post" action="/poste/autoriser" class="inline"><button class="bouton">Autoriser le client lourd</button></form>
+      <form method="post" action="/poste/annuler" class="inline"><button class="bouton secondaire">Refuser</button></form>
+    </div>
+  <% } else if (navigateur.type === 'nomade' && navigateur.lieuRequis) { %>
+    <p class="alerte">Choisissez d'abord votre lieu d'exercice et votre secteur d'activité (fenêtre ouverte sur cette page).</p>
+  <% } else if (navigateur.type === 'pscSansCompte') { %>
+    <p class="alerte">Vous êtes connecté avec Pro Santé Connect sans compte de l'appli : le client lourd s'appuie sur la
+      session nomade, qui demande un compte rattaché à votre RPPS.</p>
+    <a class="bouton secondaire" href="/compte/inscription">Créer un compte</a>
+    <form method="post" action="/poste/annuler" class="inline"><button class="bouton secondaire">Refuser</button></form>
+  <% } else { %>
+    <p><%= navigateur.type === 'aucun' ? 'Authentifiez-vous dans ce navigateur :' : 'Authentifiez le nouvel utilisateur :' %></p>
+    <div class="choix-connexion">
+      <div>
+        <h2>Pro Santé Connect</h2>
+        <%- include('../partials/bouton-psc') %>
+      </div>
+      <div>
+        <h2>Session nomade</h2>
+        <p class="meta">Déjà connecté sur un autre poste : simple contact du MIE, sans code PIN.</p>
+        <button type="button" class="bouton" data-nomade-reprise>Reprendre ma session avec mon MIE</button>
+        <p id="fido-statut" class="meta" role="status"></p>
+      </div>
+      <% if (horsPscActif) { %>
+      <div>
+        <h2>PSC indisponible</h2>
+        <p class="meta">MIE et code PIN, sans INSi ni DMP.</p>
+        <input id="hors-psc-login" type="hidden" value="">
+        <button type="button" class="bouton secondaire" data-hors-psc>Accès hors PSC avec mon MIE</button>
+        <p id="hors-psc-statut" class="meta" role="status"></p>
+      </div>
+      <% } %>
+    </div>
+    <form method="post" action="/poste/annuler" class="inline"><button class="lien">Refuser la demande du client lourd</button></form>
+  <% } %>
+</section>
+<% if (!nomade) { %><script src="/js/webauthn.js"></script><% } %>
+<%- include('../partials/footer') %>

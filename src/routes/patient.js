@@ -20,7 +20,7 @@ function echange(requete, reponse) {
 }
 
 /** Message lisible pour un statut HTTP du proxy hors réponse SOAP. */
-function erreurProxy(status) {
+export function erreurProxy(status) {
   if (status === 401) return 'Session du proxy expirée ou inconnue : reconnectez-vous via Pro Santé Connect.';
   if (status === 404) return 'Route inconnue du proxy : vérifier proxy.routes dans la configuration.';
   if (status >= 500) return `Erreur du proxy ou du service distant (HTTP ${status}).`;
