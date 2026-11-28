@@ -13,13 +13,20 @@
 </div>
 
 <dialog id="nomade-verrou" class="modale modale-nomade">
-  <h2>🔒 Session verrouillée sur ce poste</h2>
-  <p>Ce poste est resté inactif <%= nomade.verrouillageMinutes %> min pendant que vous utilisiez votre session sur un autre poste.</p>
-  <p>Présentez votre MIE pour reprendre ici (simple contact, sans code PIN).</p>
+  <h2>🔒 Poste verrouillé</h2>
+  <p>Session de <strong><%= nomade.titulaire %></strong>, inactive ici depuis <%= nomade.verrouillageMinutes %> min
+    pendant qu'elle était utilisée sur un autre poste.</p>
+  <p><strong>Présentez votre MIE</strong> (simple contact, sans code PIN) :</p>
+  <ul class="choix-mie">
+    <li>vous êtes <strong><%= nomade.titulaire %></strong> : le poste est déverrouillé ;</li>
+    <li>vous êtes un autre professionnel déjà connecté sur un autre poste : ce poste passe sur votre session
+      (celle de <%= nomade.titulaire %> continue sur ses autres postes).</li>
+  </ul>
   <div class="actions">
-    <button type="button" class="bouton" id="nomade-deverrouiller">Déverrouiller avec mon MIE</button>
-    <form method="post" action="/auth/logout" class="inline"><button class="bouton secondaire">Se déconnecter partout</button></form>
+    <button type="button" class="bouton" id="nomade-deverrouiller">Présenter mon MIE</button>
+    <form method="post" action="/nomade/quitter" class="inline"><button class="bouton secondaire" title="La session continue sur les autres postes">Quitter ce poste</button></form>
   </div>
+  <p class="meta">Pas encore connecté aujourd'hui ? Quittez ce poste, puis connectez-vous avec Pro Santé Connect.</p>
   <p id="nomade-verrou-statut" class="meta" role="status"></p>
 </dialog>
 

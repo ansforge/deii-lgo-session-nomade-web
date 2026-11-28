@@ -137,6 +137,10 @@ details.meta-doc summary { font-size: .78rem; }
 .nav-dmp a:hover { border-bottom-color: var(--bord); }
 .nav-dmp a[aria-current="page"] { font-weight: bold; border-bottom-color: var(--bleu); }
 
+/* Écran de verrouillage : « Présenter mon MIE » (titulaire ou autre professionnel) */
+.choix-mie { margin: 4px 0 8px; padding-left: 20px; font-size: .95rem; }
+.choix-mie li { margin-bottom: 4px; }
+
 /* Client lourd : page de connexion / consentement */
 .carte.poste { max-width: 900px; margin-left: auto; margin-right: auto; }
 .carte .actions { margin: 16px 0 4px; display: flex; gap: 10px; flex-wrap: wrap; }

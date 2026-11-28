@@ -18,9 +18,11 @@
  *       POST /poste/api/activite   signal d'activité de l'utilisateur
  *       POST /poste/api/insi       { nomNaissance, prenom, sexe, dateNaissance, lieuNaissance }
  *       POST /poste/api/dmp        { ins, oid }   (test d'existence TD0.2)
+ *       POST /poste/api/deverrouillage   poste verrouillé : { url } à ouvrir dans le navigateur, où
+ *                                        le titulaire présente son MIE (même poste, même jeton)
  *       POST /poste/api/quitter
- *     Statuts : 401 session terminée (se reconnecter), 440 poste verrouillé (rouvrir le navigateur
- *     en mode nomade), 503 API PSC indisponibles (accès hors PSC), 409 lieu d'exercice à choisir.
+ *     Statuts : 401 session terminée (se reconnecter), 440 poste verrouillé (déverrouillage dans le
+ *     navigateur), 503 API PSC indisponibles (accès hors PSC), 409 lieu d'exercice à choisir.
  */
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -176,6 +178,10 @@ class SessionPoste {
   }
   dmp({ ins, oid }) {
     return this.appel('/poste/api/dmp', { methode: 'POST', corps: { ins, oid } });
+  }
+  /** Poste verrouillé : URL de déverrouillage à ouvrir dans le navigateur (MIE du titulaire). */
+  deverrouillage() {
+    return this.appel('/poste/api/deverrouillage', { methode: 'POST' });
   }
   async quitter() {
     try {

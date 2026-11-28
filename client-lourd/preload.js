@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('lps', {
   activite: () => ipcRenderer.invoke('activite'),
   insi: (patient) => ipcRenderer.invoke('insi', patient),
   dmp: (p) => ipcRenderer.invoke('dmp', p),
+  deverrouiller: () => ipcRenderer.invoke('deverrouiller'),
   quitter: () => ipcRenderer.invoke('quitter'),
   surJournal: (fn) => ipcRenderer.on('journal', (_e, msg) => fn(msg)),
 });

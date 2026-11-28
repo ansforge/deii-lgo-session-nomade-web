@@ -1,6 +1,7 @@
 import express from 'express';
 import { refuserHorsPsc } from './horsPsc.js';
 import { erreurProxy } from './patient.js';
+import { comptesPourPoste, presenterMie, titulaireSession } from './nomade.js';
 import { contexteProfessionnel } from '../psc/professionnel.js';
 import { buildInsiRequest, parseInsiResponse, INSI_ACTION } from '../soap/insi.js';
 import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '../soap/dmp.js';
@@ -13,9 +14,12 @@ import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '.
  *   GET  /poste/autoriser   authentification si besoin, puis consentement de l'utilisateur
  *   POST /poste/autoriser   crée le poste « client » et redirige vers 127.0.0.1 avec le code
  *   POST /poste/annuler     renvoie error=access_denied au client
+ *   GET  /poste/deverrouiller?demande=…  poste client verrouillé : « Présenter mon MIE »
+ *   POST /poste/deverrouiller/options | verification   (WebAuthn) : le titulaire déverrouille, un autre
+ *        professionnel ayant une session nomade active fait passer le poste sur sa session (même jeton)
  * Client lourd (serveur à serveur, sans cookie) :
  *   POST /poste/jeton       code + code_verifier -> jeton poste (Bearer)
- *   /poste/api/*            session, activite, insi, dmp, quitter (Authorization: Bearer)
+ *   /poste/api/*            session, activite, insi, dmp, deverrouillage, quitter (Authorization: Bearer)
  */
 
 const COOKIE = 'lps.poste';
@@ -79,10 +83,11 @@ function etatNavigateur(req, res, demande, nomade) {
   return { type: 'aucun', pret: false };
 }
 
-export function posteRouter({ cfg, clients, nomade, proxy, acces }) {
+export function posteRouter({ cfg, clients, nomade, proxy, acces, fido }) {
   const router = express.Router();
   router.use(express.json({ limit: '50kb' }));
   const https = cfg.app.publicUrl.startsWith('https://');
+  const uvNomade = cfg.sessionNomade?.userVerification || 'discouraged';
 
   router.use((req, res, next) => {
     if (clients.actif) return next();
@@ -151,6 +156,71 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces }) {
     if (!demande) return demandeExpiree(res);
     terminerDemande(res, id);
     res.redirect(303, clients.urlRetour(demande, { error: 'access_denied' }));
+  });
+
+  // --- Navigateur : déverrouillage du poste client avec le MIE du titulaire (même poste, même jeton)
+  const lireDeverrouillage = (id) => {
+    const d = clients.deverrouillage(id);
+    if (!d) return null;
+    const n = nomade.session(d.nomadId);
+    const p = nomade.poste(d.posteId);
+    if (!n || n.statut !== 'active' || !p || p.statut !== 'active') return null;
+    return { d, n, p };
+  };
+  const deverrouillageExpire = 'Demande de déverrouillage expirée ou inconnue : relancez-la depuis le client lourd.';
+
+  router.get('/deverrouiller', (req, res) => {
+    const x = lireDeverrouillage(req.query.demande);
+    if (!x) return res.status(400).render('error', { titre: 'Déverrouillage du client lourd', message: deverrouillageExpire });
+    res.render('poste/deverrouiller', {
+      demandeId: String(req.query.demande),
+      libellePoste: x.p.libelle,
+      titulaire: titulaireSession(x.n, cfg),
+      dejaDeverrouille: !x.p.verrouille,
+    });
+  });
+
+  router.post('/deverrouiller/options', async (req, res, next) => {
+    try {
+      const x = lireDeverrouillage(req.body?.demande);
+      if (!x) return res.status(400).json({ erreur: deverrouillageExpire });
+      // MIE du titulaire (déverrouillage) ou d'un professionnel ayant une session nomade active (bascule)
+      const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, x.n), uvNomade);
+      if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé.' });
+      x.d.challenge = options.challenge;
+      res.json(options);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/deverrouiller/verification', async (req, res) => {
+    const x = lireDeverrouillage(req.body?.demande);
+    if (!x || !x.d.challenge) return res.status(400).json({ erreur: deverrouillageExpire });
+    const challenge = x.d.challenge;
+    x.d.challenge = null; // défi à usage unique
+    try {
+      const r = await fido.verifierAuthentification(req.body.credential, challenge);
+      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu.' });
+      const resultat = presenterMie(nomade, { nomadId: x.d.nomadId, posteId: x.d.posteId, userId: r.userId, libelle: x.p.libelle, mode: 'client' });
+      if (resultat.action === 'aucune') {
+        return res.status(404).json({
+          erreur: "Aucune session nomade active pour ce MIE : dans le client lourd, « Changer d'utilisateur » permet de se connecter avec Pro Santé Connect.",
+        });
+      }
+      clients.fermerDeverrouillage(req.body.demande);
+      if (resultat.action === 'deverrouille') {
+        console.log(`[client lourd] poste « ${x.p.libelle} » déverrouillé par le MIE du titulaire`);
+        return res.json({ action: 'deverrouille' });
+      }
+      // Bascule : le jeton du client suit le poste dans la session du professionnel qui a présenté son MIE
+      clients.relierPoste(x.d.posteId, { type: 'nomade', nomadId: resultat.nomadId, posteId: resultat.posteId });
+      const titulaire = titulaireSession(nomade.session(resultat.nomadId), cfg);
+      console.log(`[client lourd] poste « ${x.p.libelle} » repris par un autre professionnel (session de ${titulaire})`);
+      res.json({ action: 'change', titulaire });
+    } catch (e) {
+      res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
+    }
   });
 
   // --- Client lourd : échange du code (sans cookie ; réponse jamais mise en cache)
@@ -256,6 +326,16 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces }) {
     const resultat = r.body.includes('Envelope') ? parseDmpTestExistence(r.body) : null;
     res.json({ patient, resultat, http: r.status, dureeMs: r.durationMs, erreur: resultat ? null : erreurProxy(r.status) });
   }));
+
+  // Poste verrouillé : demande de déverrouillage, ouverte par le client dans le navigateur
+  api.post('/deverrouillage', (req, res) => {
+    if (req.jetonPoste.type !== 'nomade') return res.status(409).json({ erreur: 'Pas de session nomade sur ce poste.' });
+    const id = clients.ouvrirDeverrouillage(req.jetonPoste);
+    res.json({
+      url: `${cfg.app.publicUrl}/poste/deverrouiller?demande=${encodeURIComponent(id)}`,
+      expires_in: Math.floor(clients.deverrouillageMs / 1000),
+    });
+  });
 
   // Le client quitte la session sur ce poste ; les autres postes continuent
   api.post('/quitter', (req, res) => {

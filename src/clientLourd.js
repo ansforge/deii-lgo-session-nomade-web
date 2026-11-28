@@ -51,6 +51,46 @@ export class ClientsLourds {
     this.demandes = new Map(); // id -> demande (navigateur, en cours d'authentification)
     this.codes = new Map(); // code -> { demande, lien, expireLe }
     this.jetons = new Map(); // sha256(jeton) -> { lien, expireLe }
+    this.deverrouillageMs = (c.deverrouillageSecondes ?? 120) * 1000;
+    this.deverrouillages = new Map(); // id -> { nomadId, posteId, creeLe, challenge }
+  }
+
+  /**
+   * Déverrouillage du poste client : demande à usage unique, liée au poste verrouillé, ouverte par le
+   * client dans le navigateur (/poste/deverrouiller?demande=…). Le poste et le jeton restent les mêmes.
+   */
+  ouvrirDeverrouillage({ nomadId, posteId }) {
+    this.purger();
+    for (const [k, d] of this.deverrouillages) if (d.posteId === posteId) this.deverrouillages.delete(k); // une seule par poste
+    const id = aleatoire(18);
+    this.deverrouillages.set(id, { nomadId, posteId, creeLe: this.now(), challenge: null });
+    return id;
+  }
+
+  deverrouillage(id) {
+    const d = id ? this.deverrouillages.get(String(id)) : null;
+    if (!d) return null;
+    if (this.now() - d.creeLe >= this.deverrouillageMs) {
+      this.deverrouillages.delete(String(id));
+      return null;
+    }
+    return d;
+  }
+
+  fermerDeverrouillage(id) {
+    this.deverrouillages.delete(String(id));
+  }
+
+  /** Poste client repris par un autre professionnel : ses jetons pointent vers le nouveau poste. */
+  relierPoste(ancienPosteId, lien) {
+    let n = 0;
+    for (const j of this.jetons.values()) {
+      if (j.lien.type === 'nomade' && j.lien.posteId === ancienPosteId) {
+        j.lien = lien;
+        n++;
+      }
+    }
+    return n;
   }
 
   /**
@@ -164,5 +204,6 @@ export class ClientsLourds {
     for (const [k, d] of this.demandes) if (t - d.creeLe >= this.demandeMs) this.demandes.delete(k);
     for (const [k, c] of this.codes) if (t >= c.expireLe) this.codes.delete(k);
     for (const [k, j] of this.jetons) if (t >= j.expireLe) this.jetons.delete(k);
+    for (const [k, d] of this.deverrouillages) if (t - d.creeLe >= this.deverrouillageMs) this.deverrouillages.delete(k);
   }
 }

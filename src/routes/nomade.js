@@ -1,5 +1,6 @@
 import express from 'express';
 import { libellePoste, MOTIFS } from '../nomade.js';
+import { contexteProfessionnel } from '../psc/professionnel.js';
 
 const DEFI_MAX_AGE_MS = 3 * 60 * 1000;
 const CHAMPS_SESSION = ['nomadId', 'posteId', 'proxySessionId', 'nationalId', 'userinfo', 'choixActivite', 'choixLieuRequis', 'compteId'];
@@ -9,8 +10,43 @@ const CHAMPS_SESSION = ['nomadId', 'posteId', 'proxySessionId', 'nationalId', 'u
  *  - session terminée : nettoie la session de l'appli et mémorise le motif (affiché une fois) ;
  *  - session active : recharge depuis la base les données partagées (session proxy, userinfo, lieu)
  *    et enregistre l'activité du poste (sauf pour la consultation d'état, appelée périodiquement) ;
- *  - poste verrouillé : seules les routes /nomade/* et la déconnexion restent accessibles.
+ *  - poste verrouillé : seules les routes /nomade/* (MIE, quitter ce poste) restent accessibles.
  */
+
+/** Nom du titulaire d'une session nomade (affiché sur l'écran de verrouillage). */
+export function titulaireSession(n, cfg) {
+  const p = contexteProfessionnel(JSON.parse(n.userinfo), JSON.parse(n.choix_activite || 'null'), cfg);
+  return [p.prenom, p.nom].filter(Boolean).join(' ') || p.nationalId;
+}
+
+/**
+ * Comptes dont le MIE est accepté sur un poste verrouillé : le titulaire de la session et les
+ * professionnels qui ont une session nomade active.
+ */
+export function comptesPourPoste(nomade, n) {
+  return [...new Set([n.user_id, ...nomade.comptesActifs()])];
+}
+
+/**
+ * MIE présenté sur un poste verrouillé, le MIE décide (pas de choix pour l'utilisateur) :
+ *  - titulaire de la session : le poste est déverrouillé ;
+ *  - autre professionnel avec une session nomade active : le poste quitte la session du titulaire
+ *    (qui continue sur ses autres postes) et rejoint celle du professionnel ;
+ *  - sinon : aucune session pour ce MIE (connexion PSC nécessaire).
+ */
+export function presenterMie(nomade, { nomadId, posteId, userId, libelle, mode }) {
+  const n = nomade.session(nomadId);
+  if (n && n.statut === 'active' && n.user_id === userId) {
+    nomade.deverrouiller(nomadId, posteId);
+    return { action: 'deverrouille', nomadId, posteId };
+  }
+  const autre = nomade.activeDuCompte(userId);
+  if (!autre || nomade.evaluer(autre.id)?.statut !== 'active') return { action: 'aucune' };
+  nomade.quitterPoste(posteId);
+  return { action: 'change', nomadId: autre.id, posteId: nomade.ajouterPoste(autre.id, libelle, mode) };
+}
+
+export const MESSAGE_SANS_SESSION = "Aucune session nomade active pour ce MIE : quittez ce poste, puis connectez-vous avec Pro Santé Connect.";
 export function nomadeMiddleware(nomade, cfg) {
   const s = cfg.sessionNomade || {};
   return (req, res, next) => {
@@ -40,9 +76,13 @@ export function nomadeMiddleware(nomade, cfg) {
       pollingSecondes: s.pollingSecondes ?? 10,
       inactiviteMinutes: s.inactiviteMinutes ?? 30,
       verrouillageMinutes: s.verrouillageMinutes ?? 10,
+      titulaire: titulaireSession(n, cfg),
     };
 
-    if (etat.statut !== 'verrouille' && req.path !== '/nomade/etat' && !req.sansActivite) nomade.activite(nomadId, posteId);
+    // Pas une activité de ce poste : consultation d'état, et page de déverrouillage du client lourd (le
+    // navigateur y agit pour le client ; sinon il redeviendrait « dernier poste utilisé » au déverrouillage)
+    const sansActivite = req.sansActivite || req.path === '/nomade/etat' || req.path.startsWith('/poste/deverrouiller');
+    if (etat.statut !== 'verrouille' && !sansActivite) nomade.activite(nomadId, posteId);
     next();
   };
 }
@@ -51,8 +91,12 @@ export function nomadeMiddleware(nomade, cfg) {
 export function verrouGate(req, res, next) {
   const etat = res.locals.nomade;
   if (etat?.statut !== 'verrouille') return next();
-  // Client lourd : il peut toujours quitter la session (le déverrouillage passe par le navigateur)
-  if (req.path.startsWith('/nomade/') || req.path === '/auth/logout' || req.path === '/poste/api/quitter') return next();
+  // Restent permis : MIE et « quitter ce poste » (/nomade/*), et pour le client lourd quitter et demander le
+  // déverrouillage ; la page de déverrouillage du client lourd reste accessible même si le navigateur est
+  // lui-même un poste verrouillé. Pas de déconnexion de toute la session depuis un poste verrouillé : un
+  // collègue ne doit pas pouvoir couper la session du titulaire sur tous ses postes.
+  if (req.path.startsWith('/nomade/') || req.path.startsWith('/poste/deverrouiller')
+      || req.path === '/poste/api/quitter' || req.path === '/poste/api/deverrouillage') return next();
   if (req.accepts(['html', 'json']) === 'json') return res.status(440).json(etat);
   res.status(423).render('nomade/verrouille');
 }
@@ -142,6 +186,53 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
       nomade.deverrouiller(req.session.nomadId, req.session.posteId);
       console.log('[nomade] poste déverrouillé par le MIE');
       res.json({ ok: true });
+    } catch (e) {
+      res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
+    }
+  });
+
+  // --- Poste verrouillé : « Présenter mon MIE » (déverrouillage par le titulaire ou bascule vers la
+  // session d'un autre professionnel), sans code PIN
+  router.post('/poste/options', async (req, res, next) => {
+    try {
+      const n = req.session.nomadId ? nomade.session(req.session.nomadId) : null;
+      if (!n) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
+      const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, n), uv);
+      if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé.' });
+      defi(req, 'poste', options.challenge);
+      res.json(options);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/poste/verification', async (req, res) => {
+    const challenge = lireDefi(req, 'poste');
+    if (!challenge) return res.status(400).json({ erreur: 'Défi expiré ou absent : recommencez.' });
+    if (!req.session.nomadId) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
+    try {
+      const r = await fido.verifierAuthentification(req.body.credential, challenge);
+      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu.' });
+      const resultat = presenterMie(nomade, {
+        nomadId: req.session.nomadId,
+        posteId: req.session.posteId,
+        userId: r.userId,
+        libelle: libellePoste(req.get('User-Agent')),
+        mode: 'fido',
+      });
+      if (resultat.action === 'aucune') return res.status(404).json({ erreur: MESSAGE_SANS_SESSION });
+      if (resultat.action === 'deverrouille') {
+        console.log('[nomade] poste déverrouillé par le MIE du titulaire');
+        return res.json({ action: 'deverrouille' });
+      }
+      const titulaire = titulaireSession(nomade.session(resultat.nomadId), cfg);
+      console.log(`[nomade] poste verrouillé repris par un autre professionnel (${comptes.parId(r.userId)?.login})`);
+      req.session.regenerate((err) => {
+        if (err) return res.status(500).json({ erreur: err.message });
+        req.session.nomadId = resultat.nomadId;
+        req.session.posteId = resultat.posteId;
+        req.session.save(() => res.json({ action: 'change', titulaire }));
+      });
     } catch (e) {
       res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
     }

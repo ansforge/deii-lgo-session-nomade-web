@@ -29,6 +29,13 @@ Application web de démonstration (Node.js + Express, pages EJS) :
   toutes les 10 s, barre d'échéances, fenêtres de verrouillage, d'avertissement (1 min avant la fin)
   et de fin. Le serveur applique aussi les règles toutes les 15 s et ferme la session du proxy.
 - « Quitter sur ce poste » : seul ce poste sort ; « Se déconnecter (tous les postes) » : fin partout.
+- **Poste verrouillé** (postes partagés, en officine par exemple) : l'écran affiche le titulaire de la
+  session et un seul bouton « Présenter mon MIE ». Le MIE décide : le titulaire déverrouille le poste ;
+  un autre professionnel ayant une session nomade active fait passer ce poste sur sa session (celle du
+  titulaire continue sur ses autres postes) ; un MIE sans session active reçoit « connectez-vous avec
+  PSC ». « Quitter ce poste » reste possible ; la déconnexion de toute la session ne l'est plus depuis
+  un poste verrouillé (un collègue ne peut pas couper la session du titulaire). Même règle pour le
+  client lourd (`/poste/deverrouiller`, le jeton du client suit le poste).
 
 **Tester** avec deux navigateurs (ex. Edge et Chrome, ou une fenêtre InPrivate) : chacun a ses
 cookies et joue le rôle d'un poste.
@@ -66,11 +73,16 @@ inactivité, durée maximale et fin de session s'appliquent comme pour un naviga
 restent sur le serveur.
 
 - `GET /poste/connexion` : ouverte par le client (`redirect_uri` loopback, `state`, `code_challenge` S256,
-  `libelle`, `mode=nomade` pour changer d'utilisateur ou déverrouiller), puis `/poste/autoriser` :
+  `libelle`, `mode=nomade` pour changer d'utilisateur), puis `/poste/autoriser` :
   authentification si besoin et consentement ; redirection vers `http://127.0.0.1:<port>/retour?code=…&state=…`.
+  En `mode=nomade`, une seule action : « Présenter mon MIE et autoriser le client lourd ».
 - `POST /poste/jeton` : `code` + `code_verifier` + `redirect_uri` → `access_token` (Bearer, opaque).
-- `/poste/api/*` (jeton Bearer, JSON) : `session`, `activite`, `insi`, `dmp` (TD0.2), `quitter`.
+- `/poste/api/*` (jeton Bearer, JSON) : `session`, `activite`, `insi`, `dmp` (TD0.2), `deverrouillage`, `quitter`.
   401 : session terminée ; 440 : poste verrouillé ; 503 : hors PSC ; 409 : lieu d'exercice à choisir.
+- Déverrouillage **sur place** : `POST /poste/api/deverrouillage` (permis sur un poste verrouillé) renvoie
+  l'URL `/poste/deverrouiller?demande=…` (2 min, usage unique), ouverte par le client dans le navigateur.
+  Un seul bouton « Déverrouiller avec mon MIE » ; seuls les MIE du titulaire de la session sont acceptés.
+  Même poste, même jeton : le client reprend dès qu'il voit la session active.
 - Code à usage unique (60 s), redirect_uri limité à `127.0.0.1` / `[::1]` et au chemin déclaré,
   jetons gardés en mémoire (empreinte SHA-256) : un redémarrage de l'appli impose de reconnecter le client.
 - Configuration : section `clientLourd` (`actif`, `cheminsRetour`, `codeSecondes`, `jetonDureeMaxMinutes`).

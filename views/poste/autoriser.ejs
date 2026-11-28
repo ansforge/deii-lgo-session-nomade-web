@@ -3,10 +3,6 @@
   <h1>🖥️ Connexion du client lourd</h1>
   <p>L'application <strong><%= demande.libelle %></strong> installée sur ce poste demande l'accès à votre session.
     Le code d'accès lui sera renvoyé sur son adresse locale <code>127.0.0.1:<%= port %></code>.</p>
-  <% if (demande.mode === 'nomade') { %>
-    <p class="meta">Changement d'utilisateur sur le poste : présentez votre MIE (ou connectez-vous avec Pro Santé Connect).</p>
-  <% } %>
-
   <% if (navigateur.pret) { %>
     <p>Connecté en tant que
       <strong><%= connecte ? pro.prenom + ' ' + pro.nom : [compte?.prenom, compte?.nom].filter(Boolean).join(' ') || compte?.login %></strong>
@@ -28,6 +24,23 @@
       session nomade, qui demande un compte rattaché à votre RPPS.</p>
     <a class="bouton secondaire" href="/compte/inscription">Créer un compte</a>
     <form method="post" action="/poste/annuler" class="inline"><button class="bouton secondaire">Refuser</button></form>
+  <% } else if (demande.mode === 'nomade') { %>
+    <%# Changement d'utilisateur : une seule action, le MIE vaut consentement (libellé explicite) %>
+    <p>Changement d'utilisateur sur le poste : le professionnel qui prend le poste présente son MIE.</p>
+    <div class="actions">
+      <button type="button" class="bouton" data-poste-reprise>Présenter mon MIE et autoriser le client lourd</button>
+    </div>
+    <form id="form-autoriser" method="post" action="/poste/autoriser" hidden></form>
+    <p id="poste-statut" class="meta" role="status"></p>
+    <p class="meta">Session nomade active requise (connexion Pro Santé Connect sur un autre poste). Sinon :</p>
+    <%- include('../partials/bouton-psc') %>
+    <% if (horsPscActif) { %>
+      <p class="meta">PSC indisponible :
+        <input id="hors-psc-login" type="hidden" value="">
+        <button type="button" class="lien" data-hors-psc>accès hors PSC avec mon MIE (code PIN)</button></p>
+      <p id="hors-psc-statut" class="meta" role="status"></p>
+    <% } %>
+    <p><form method="post" action="/poste/annuler" class="inline"><button class="lien">Refuser la demande du client lourd</button></form></p>
   <% } else { %>
     <p><%= navigateur.type === 'aucun' ? 'Authentifiez-vous dans ce navigateur :' : 'Authentifiez le nouvel utilisateur :' %></p>
     <div class="choix-connexion">
@@ -55,4 +68,5 @@
   <% } %>
 </section>
 <% if (!nomade) { %><script src="/js/webauthn.js"></script><% } %>
+<script src="/js/poste.js" defer></script>
 <%- include('../partials/footer') %>

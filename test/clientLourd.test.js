@@ -7,7 +7,7 @@ import express from 'express';
 import session from 'express-session';
 import { ClientsLourds, verifierPkce, libelleClient } from '../src/clientLourd.js';
 import { jetonPosteMiddleware, retourDemandePoste, posteRouter } from '../src/routes/poste.js';
-import { nomadeMiddleware, verrouGate } from '../src/routes/nomade.js';
+import { nomadeMiddleware, verrouGate, nomadeRouter } from '../src/routes/nomade.js';
 import { horsPscMiddleware } from '../src/routes/horsPsc.js';
 import { AccesHorsPsc } from '../src/horsPsc.js';
 import { openDb } from '../src/db.js';
@@ -111,6 +111,8 @@ async function demarrer() {
   const db = openDb(':memory:');
   const comptes = new Comptes(db);
   const { compte } = await comptes.creer({ login: 'doc', motDePasse: 'motdepasse-long-1', confirmation: 'motdepasse-long-1', rpps: '99700506928' });
+  const { compte: compteB } = await comptes.creer({ login: 'collegue', motDePasse: 'motdepasse-long-2', confirmation: 'motdepasse-long-2', rpps: '99700506929' });
+  const { compte: compteC } = await comptes.creer({ login: 'absent', motDePasse: 'motdepasse-long-3', confirmation: 'motdepasse-long-3', rpps: '99700506930' });
   const horloge = { t: Date.now() };
   const appels = [];
   const proxy = {
@@ -122,6 +124,17 @@ async function demarrer() {
   };
   const nomade = new SessionsNomades(db, cfg, { proxy, now: () => horloge.t });
   const acces = new AccesHorsPsc(cfg);
+  // FIDO simulé : une clé par compte (cle-doc, cle-b, cle-c), défi « defi »
+  const appelsFido = [];
+  const cles = { 'cle-doc': compte.id, 'cle-b': compteB.id, 'cle-c': compteC.id };
+  const fido = {
+    optionsAuthentificationPour: async (ids) => (appelsFido.push(ids), { challenge: 'defi' }),
+    verifierAuthentification: async (cred, challenge, userIdAttendu = null) => {
+      const userId = cles[cred?.id];
+      if (!userId || challenge !== 'defi' || (userIdAttendu !== null && userId !== userIdAttendu)) return null;
+      return { userId, credentialId: cred.id };
+    },
+  };
   const clients = new ClientsLourds(cfg, { now: () => horloge.t });
 
   const app = express();
@@ -158,9 +171,10 @@ async function demarrer() {
     req.session.posteId = posteId;
     req.session.save(() => res.json({ nomadId }));
   });
+  app.use('/nomade', nomadeRouter({ cfg, comptes, fido, nomade }));
   app.use(retourDemandePoste(clients));
   app.get('/', (req, res) => res.send('accueil'));
-  app.use('/poste', posteRouter({ cfg, clients, nomade, proxy, acces }));
+  app.use('/poste', posteRouter({ cfg, clients, nomade, proxy, acces, fido }));
 
   const serveur = await new Promise((ok) => {
     const s = app.listen(0, '127.0.0.1', () => ok(s));
@@ -195,7 +209,7 @@ async function demarrer() {
     serveur.close();
     serveur.closeAllConnections();
   };
-  return { base, nav, client, cookies, nomade, horloge, appels, clients, fermer };
+  return { base, nav, client, cookies, nomade, horloge, appels, clients, compte, compteB, compteC, appelsFido, fermer };
 }
 
 test('parcours : navigateur PSC → consentement → code sur 127.0.0.1 → jeton → API du client lourd', async () => {
@@ -344,8 +358,10 @@ test('mode nomade (changement d\'utilisateur) : la session déjà ouverte du nav
     const p = pkce();
     await t.nav('/poste/connexion?' + new URLSearchParams(demandeValide(p, { mode: 'nomade' })));
     let html = await (await t.nav('/poste/autoriser')).text();
-    assert.doesNotMatch(html, /Autoriser le client lourd/);
-    assert.match(html, /data-nomade-reprise/);
+    assert.doesNotMatch(html, /<button class="bouton">Autoriser le client lourd/);
+    assert.match(html, /data-poste-reprise/);
+    assert.match(html, /Présenter mon MIE et autoriser le client lourd/);
+    assert.match(html, /id="form-autoriser"/);
     // POST direct refusé tant qu'aucune authentification n'a eu lieu après la demande
     const r = await t.nav('/poste/autoriser', { method: 'POST' });
     assert.equal(r.headers.get('location'), '/poste/autoriser');
@@ -377,6 +393,196 @@ test('interopérabilité : module du client lourd (client-lourd/src/protocole.js
     assert.equal(insi.http, 401);
     await session.quitter();
     await assert.rejects(session.etat(), (err) => err.status === 401);
+  } finally {
+    t.fermer();
+  }
+});
+
+test('déverrouillage sur place : MIE du titulaire, même poste et même jeton', async () => {
+  const t = await demarrer();
+  try {
+    const json = (corps) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(corps) });
+    const { nomadId, posteId: posteNav } = t.nomade.creer({ userId: t.compte.id, proxySessionId: 'proxy-3', nationalId: '899700506928', userinfo: USERINFO, libellePoste: 'Edge' });
+    const p = pkce();
+    const { demande } = t.clients.validerDemande(demandeValide(p));
+    const posteClient = t.nomade.ajouterPoste(nomadId, demande.libelle, 'client');
+    const code = t.clients.emettreCode(demande, { type: 'nomade', nomadId, posteId: posteClient });
+    const { jeton } = t.clients.echangerCode({ code, codeVerifier: p.verifier, redirectUri: demande.redirectUri });
+    const api = t.client(jeton);
+
+    // Client inactif 3,5 min pendant que le navigateur est utilisé : verrouillé
+    t.horloge.t += 3.5 * MIN;
+    t.nomade.activite(nomadId, posteNav);
+    assert.equal((await api('/poste/api/session')).status, 440);
+
+    // Demande de déverrouillage permise malgré le verrou
+    const d = await api('/poste/api/deverrouillage', { methode: 'POST' });
+    assert.equal(d.status, 200);
+    const url = new URL(d.corps.url);
+    assert.equal(url.pathname, '/poste/deverrouiller');
+    const id = url.searchParams.get('demande');
+
+    // Page du navigateur (sans session) : un seul bouton
+    const page = await fetch(t.base + url.pathname + url.search);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /data-poste-deverrouiller/);
+    assert.equal((await fetch(t.base + '/poste/deverrouiller?demande=inconnue')).status, 400);
+
+    // Défi : MIE du titulaire et des sessions actives ; MIE inconnu refusé, défi consommé
+    assert.equal((await fetch(t.base + '/poste/deverrouiller/options', json({ demande: id }))).status, 200);
+    assert.deepEqual(t.appelsFido.at(-1), [t.compte.id]);
+    assert.equal((await fetch(t.base + '/poste/deverrouiller/verification', json({ demande: id, credential: { id: 'cle-inconnue' } }))).status, 401);
+    assert.equal((await fetch(t.base + '/poste/deverrouiller/verification', json({ demande: id, credential: { id: 'cle-doc' } }))).status, 400);
+    assert.equal((await api('/poste/api/session')).status, 440, 'toujours verrouillé');
+
+    // MIE du titulaire : poste déverrouillé, même jeton, pas de nouveau poste
+    await fetch(t.base + '/poste/deverrouiller/options', json({ demande: id }));
+    assert.equal((await fetch(t.base + '/poste/deverrouiller/verification', json({ demande: id, credential: { id: 'cle-doc' } }))).status, 200);
+    const s = await api('/poste/api/session');
+    assert.equal(s.status, 200);
+    assert.equal(s.corps.statut, 'active');
+    assert.equal(s.corps.postes.length, 2);
+    assert.ok(s.corps.postes.find((x) => x.ceposte && !x.verrouille));
+
+    // Demande à usage unique
+    assert.equal((await fetch(t.base + '/poste/deverrouiller/options', json({ demande: id }))).status, 400);
+  } finally {
+    t.fermer();
+  }
+});
+
+/** Session nomade de doc avec un poste navigateur et un poste client verrouillé (jeton du client). */
+async function clientVerrouille(t) {
+  const { nomadId, posteId: posteNav } = t.nomade.creer({ userId: t.compte.id, proxySessionId: 'proxy-a', nationalId: '899700506928', userinfo: USERINFO, libellePoste: 'Edge' });
+  const p = pkce();
+  const { demande } = t.clients.validerDemande(demandeValide(p));
+  const posteClient = t.nomade.ajouterPoste(nomadId, demande.libelle, 'client');
+  const code = t.clients.emettreCode(demande, { type: 'nomade', nomadId, posteId: posteClient });
+  const { jeton } = t.clients.echangerCode({ code, codeVerifier: p.verifier, redirectUri: demande.redirectUri });
+  t.horloge.t += 3.5 * MIN;
+  t.nomade.activite(nomadId, posteNav);
+  return { nomadId, posteNav, posteClient, api: t.client(jeton) };
+}
+const jsonPost = (corps) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(corps) });
+
+test('client lourd verrouillé : le MIE d\'un collègue connecté ailleurs fait passer le poste sur sa session (même jeton)', async () => {
+  const t = await demarrer();
+  try {
+    const { nomadId, posteClient, api } = await clientVerrouille(t);
+    const sessionB = t.nomade.creer({ userId: t.compteB.id, proxySessionId: 'proxy-b', nationalId: '899700506929', userinfo: { ...USERINFO, given_name: 'Anne', family_name: 'COLLEGUE' }, libellePoste: 'Chrome' });
+    const v = await api('/poste/api/session');
+    assert.equal(v.status, 440);
+    assert.equal(v.corps.titulaire, 'Jean TEST', 'nom du titulaire affiché sur le verrou');
+
+    const id = new URL((await api('/poste/api/deverrouillage', { methode: 'POST' })).corps.url).searchParams.get('demande');
+    const page = await (await fetch(`${t.base}/poste/deverrouiller?demande=${id}`)).text();
+    assert.match(page, /session de <strong>Jean TEST<\/strong>/);
+    assert.match(page, />Présenter mon MIE</);
+
+    // Le défi accepte le titulaire et les sessions actives (doc et collègue)
+    await fetch(t.base + '/poste/deverrouiller/options', jsonPost({ demande: id }));
+    assert.deepEqual(new Set(t.appelsFido.at(-1)), new Set([t.compte.id, t.compteB.id]));
+    const r = await fetch(t.base + '/poste/deverrouiller/verification', jsonPost({ demande: id, credential: { id: 'cle-b' } }));
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { action: 'change', titulaire: 'Anne COLLEGUE' });
+
+    // Même jeton, désormais dans la session de la collègue ; la session de doc continue sans ce poste
+    const s = await api('/poste/api/session');
+    assert.equal(s.status, 200);
+    assert.equal(s.corps.utilisateur.nom, 'COLLEGUE');
+    assert.deepEqual(s.corps.postes.map((x) => x.libelle), ['Chrome', 'Client lourd · Poste accueil']);
+    assert.equal(t.nomade.session(nomadId).statut, 'active');
+    assert.equal(t.nomade.poste(posteClient).statut, 'terminee');
+    assert.ok(sessionB);
+  } finally {
+    t.fermer();
+  }
+});
+
+test('client lourd verrouillé : MIE sans session nomade active → 404, le poste reste verrouillé', async () => {
+  const t = await demarrer();
+  try {
+    const { api } = await clientVerrouille(t);
+    const id = new URL((await api('/poste/api/deverrouillage', { methode: 'POST' })).corps.url).searchParams.get('demande');
+    await fetch(t.base + '/poste/deverrouiller/options', jsonPost({ demande: id }));
+    const r = await fetch(t.base + '/poste/deverrouiller/verification', jsonPost({ demande: id, credential: { id: 'cle-c' } }));
+    assert.equal(r.status, 404);
+    assert.match((await r.json()).erreur, /Aucune session nomade active/);
+    assert.equal((await api('/poste/api/session')).status, 440);
+  } finally {
+    t.fermer();
+  }
+});
+
+test('appli web, poste verrouillé : « Présenter mon MIE » déverrouille (titulaire) ou bascule (collègue) ; pas de déconnexion partout', async () => {
+  const t = await demarrer();
+  try {
+    // Navigateur connecté (session de doc), puis verrouillé : un autre poste de doc est utilisé
+    const { nomadId } = await (await t.nav('/test/connexion-psc', { method: 'POST' })).json();
+    const autre = t.nomade.ajouterPoste(nomadId, 'Poste 2', 'fido');
+    t.horloge.t += 3.5 * MIN;
+    t.nomade.activite(nomadId, autre);
+    const verrou = await t.nav('/nomade/etat', { headers: { Accept: 'application/json' } });
+    assert.equal((await verrou.json()).statut, 'verrouille');
+    // La déconnexion de toute la session n'est plus permise depuis un poste verrouillé
+    const logout = await t.nav('/auth/logout', { method: 'POST', headers: { Accept: 'application/json' } });
+    assert.equal(logout.status, 440);
+    assert.equal(t.nomade.session(nomadId).statut, 'active');
+
+    // Titulaire : déverrouillage
+    await t.nav('/nomade/poste/options', jsonPost({}));
+    let r = await t.nav('/nomade/poste/verification', jsonPost({ credential: { id: 'cle-doc' } }));
+    assert.deepEqual(await r.json(), { action: 'deverrouille' });
+    assert.equal((await (await t.nav('/nomade/etat')).json()).statut, 'active');
+
+    // Reverrouillé, puis MIE d'une collègue connectée ailleurs : bascule de ce poste sur sa session
+    t.nomade.creer({ userId: t.compteB.id, proxySessionId: 'proxy-b', nationalId: '899700506929', userinfo: { ...USERINFO, given_name: 'Anne', family_name: 'COLLEGUE' }, libellePoste: 'Chrome' });
+    t.horloge.t += 3.5 * MIN;
+    t.nomade.activite(nomadId, autre);
+    assert.equal((await (await t.nav('/nomade/etat')).json()).statut, 'verrouille');
+    await t.nav('/nomade/poste/options', jsonPost({}));
+    r = await t.nav('/nomade/poste/verification', jsonPost({ credential: { id: 'cle-b' } }));
+    assert.deepEqual(await r.json(), { action: 'change', titulaire: 'Anne COLLEGUE' });
+    const e = await (await t.nav('/nomade/etat')).json();
+    assert.equal(e.statut, 'active');
+    assert.deepEqual(e.postes.map((x) => x.libelle).sort(), ['Chrome', 'Navigateur']);
+    assert.equal(t.nomade.session(nomadId).statut, 'active', 'la session de doc continue');
+
+  } finally {
+    t.fermer();
+  }
+});
+
+test('déverrouillage du client depuis le navigateur d’un autre poste : le client devient le dernier poste utilisé', async () => {
+  const t = await demarrer();
+  try {
+    // Navigateur (poste web, cookie) et client lourd dans la même session nomade
+    const { nomadId } = await (await t.nav('/test/connexion-psc', { method: 'POST' })).json();
+    const posteNav = t.nomade.postesActifs(nomadId)[0].id;
+    const p = pkce();
+    const { demande } = t.clients.validerDemande(demandeValide(p));
+    const posteClient = t.nomade.ajouterPoste(nomadId, demande.libelle, 'client');
+    const code = t.clients.emettreCode(demande, { type: 'nomade', nomadId, posteId: posteClient });
+    const { jeton } = t.clients.echangerCode({ code, codeVerifier: p.verifier, redirectUri: demande.redirectUri });
+    const api = t.client(jeton);
+    // Le navigateur est utilisé, le client se verrouille
+    t.horloge.t += 3.5 * MIN;
+    t.nomade.activite(nomadId, posteNav);
+    assert.equal((await api('/poste/api/session')).status, 440);
+    t.horloge.t += 1 * MIN;
+    // Déverrouillage dans ce même navigateur (avec son cookie de session)
+    const id = new URL((await api('/poste/api/deverrouillage', { methode: 'POST' })).corps.url).searchParams.get('demande');
+    await t.nav(`/poste/deverrouiller?demande=${id}`);
+    await t.nav('/poste/deverrouiller/options', jsonPost({ demande: id }));
+    assert.equal((await t.nav('/poste/deverrouiller/verification', jsonPost({ demande: id, credential: { id: 'cle-doc' } }))).status, 200);
+    // Le client est le dernier utilisé : compte à rebours de verrouillage pour le navigateur
+    const e = await (await t.nav('/nomade/etat')).json();
+    assert.equal(e.statut, 'active');
+    assert.equal(e.autreUtilisePlusRecemment, true);
+    assert.ok(e.finVerrouillage, 'le navigateur peut se verrouiller');
+    const c = await api('/poste/api/session');
+    assert.equal(c.status, 200);
+    assert.equal(c.corps.finVerrouillage, null, 'le client, dernier utilisé, ne se verrouille pas');
   } finally {
     t.fermer();
   }

@@ -38,6 +38,11 @@
       ouvrir(dlgFin);
       return;
     }
+    // Page de déverrouillage du client lourd : la fenêtre de verrouillage de ce navigateur ne la masque pas
+    if (e.statut === 'verrouille' && document.querySelector('[data-poste-deverrouiller]')) {
+      afficherBarre();
+      return;
+    }
     if (e.statut === 'verrouille') {
       fermer(dlgAvert);
       document.body.classList.add('nomade-bloque');
@@ -83,8 +88,10 @@
   ['click', 'keydown', 'mousemove', 'wheel', 'touchstart', 'scroll'].forEach((ev) =>
     window.addEventListener(ev, noterActivite, { passive: true })
   );
+  // Page de déverrouillage du client lourd : l'utilisateur agit pour le client, pas pour ce navigateur
+  const pageClient = Boolean(document.querySelector('[data-poste-deverrouiller]'));
   setInterval(() => {
-    if (termine || etat.statut !== 'active') return;
+    if (termine || pageClient || etat.statut !== 'active') return;
     if (derniereActiviteLocale > dernierEnvoi && Date.now() - dernierEnvoi >= HEARTBEAT_MS) {
       dernierEnvoi = Date.now();
       appel('POST', '/nomade/activite');
@@ -111,10 +118,13 @@
     statut.textContent = 'Présentez votre MIE (simple contact, sans code PIN)…';
     statut.className = 'info';
     try {
-      await window.lpsWebAuthn.authentifier('/nomade/deverrouillage');
+      // Le MIE décide : titulaire → déverrouillage ; autre professionnel → ce poste passe sur sa session
+      const r = await window.lpsWebAuthn.authentifier('/nomade/poste');
+      statut.textContent = r.action === 'change' ? `Ce poste passe sur la session de ${r.titulaire}…` : 'Poste déverrouillé.';
+      statut.className = 'ok';
       location.reload();
     } catch (e) {
-      statut.textContent = 'Échec du déverrouillage : ' + window.lpsWebAuthn.messageErreur(e);
+      statut.textContent = 'Échec : ' + window.lpsWebAuthn.messageErreur(e);
       statut.className = 'alerte';
       btn.disabled = false;
     }

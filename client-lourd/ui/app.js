@@ -10,6 +10,7 @@
   let dernierSignal = 0;
   let patientPrerempli = false;
   let enConnexion = false; // authentification en cours dans le navigateur
+  let deverrouillageJusqua = 0; // déverrouillage en cours dans le navigateur (échéance)
 
   // ------------------------------------------------------------------ outils
   function el(tag, attrs = {}, ...enfants) {
@@ -37,7 +38,14 @@
   // ------------------------------------------------------------------ voile (attente, verrou, fin)
   function voile(titre, texte, actions = []) {
     $('voile-titre').textContent = titre;
-    $('voile-texte').textContent = texte;
+    // texte : chaîne, ou [paragraphe, [éléments de liste], note]
+    if (Array.isArray(texte)) {
+      const [intro, items = [], note] = texte;
+      $('voile-texte').replaceChildren(el('span', {}, intro), el('ul', { class: 'choix-mie' }, items.map((i) => el('li', {}, i))),
+        note ? el('span', { class: 'meta' }, note) : null);
+    } else {
+      $('voile-texte').textContent = texte;
+    }
     $('voile-actions').replaceChildren(...actions.map(([libelle, fn, secondaire]) =>
       el('button', { class: 'bouton' + (secondaire ? ' secondaire' : ''), onclick: fn }, libelle)));
     $('voile').hidden = false;
@@ -97,13 +105,19 @@
     if (r.ok) return true;
     if (r.status === 440) {
       if (etat) etat.statut = 'verrouille';
+      if (Date.now() < deverrouillageJusqua) return false; // attente du MIE dans le navigateur
+      const titulaire = r.corps?.titulaire || 'son titulaire';
       voile(
-        '🔒 Session verrouillée sur ce poste',
-        'Ce poste est resté inactif pendant que vous utilisiez votre session sur un autre poste. ' +
-          'Présentez votre MIE dans le navigateur pour reprendre ici (simple contact, sans code PIN).',
+        '🔒 Poste verrouillé',
         [
-          ['Déverrouiller avec mon MIE (navigateur)', () => connecter('nomade')],
-          ['Quitter sur ce poste', quitter, true],
+          `Session de ${titulaire}, inactive ici pendant qu'elle était utilisée sur un autre poste. Présentez votre MIE dans le navigateur :`,
+          [`vous êtes ${titulaire} : le poste est déverrouillé ;`,
+            `vous êtes un autre professionnel déjà connecté ailleurs : ce poste passe sur votre session (celle de ${titulaire} continue sur ses autres postes).`],
+          "Pas encore connecté aujourd'hui ? Quittez ce poste, puis connectez-vous.",
+        ],
+        [
+          ['Présenter mon MIE (navigateur)', deverrouiller],
+          ['Quitter ce poste', quitter, true],
         ]
       );
       return false;
@@ -154,6 +168,42 @@
     }
     journal(`Client connecté (${r.donnees.mode === 'psc' ? 'session nomade PSC' : 'hors PSC'})`, 'ok');
     await rafraichir();
+  }
+
+  // Déverrouillage : même poste, même jeton ; le client attend que l'état redevienne actif
+  async function deverrouiller() {
+    const r = await window.lps.deverrouiller();
+    if (!r.ok) {
+      if (r.status !== 401) journal(`Déverrouillage : ${r.erreur}`, 'ko');
+      return traiter(r);
+    }
+    deverrouillageJusqua = Date.now() + r.donnees.duree * 1000;
+    const avant = etat?.utilisateur ? [etat.utilisateur.prenom, etat.utilisateur.nom].join(' ') : null;
+    voile('Présentez votre MIE dans le navigateur',
+      "Le navigateur s'est ouvert et demande votre MIE : présentez-le (simple contact). Le client reprend dès que le poste est déverrouillé ou passé sur votre session.",
+      [['Annuler', () => { deverrouillageJusqua = 0; rafraichir(); }, true]]);
+    const suivre = setInterval(async () => {
+      if (!deverrouillageJusqua || Date.now() >= deverrouillageJusqua) {
+        clearInterval(suivre);
+        if (deverrouillageJusqua) {
+          deverrouillageJusqua = 0;
+          rafraichir();
+        }
+        return;
+      }
+      const e = await window.lps.etat();
+      if (e.ok) {
+        clearInterval(suivre);
+        deverrouillageJusqua = 0;
+        const apres = [e.donnees.utilisateur.prenom, e.donnees.utilisateur.nom].join(' ');
+        journal(avant && apres !== avant ? `Poste passé sur la session de ${apres}` : 'Poste déverrouillé par le MIE', 'ok');
+        rafraichir(e);
+      } else if (e.status === 401) {
+        clearInterval(suivre);
+        deverrouillageJusqua = 0;
+        traiter(e);
+      }
+    }, 2000);
   }
 
   async function quitter() {

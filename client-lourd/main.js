@@ -88,6 +88,15 @@ ipcMain.handle('etat', () => traiter(() => exigerSession().etat()));
 ipcMain.handle('activite', () => traiter(() => exigerSession().activite()));
 ipcMain.handle('insi', (_e, patient) => traiter(() => exigerSession().insi(patient)));
 ipcMain.handle('dmp', (_e, p) => traiter(() => exigerSession().dmp(p)));
+// Poste verrouillé : le navigateur s'ouvre sur la page de déverrouillage (MIE du titulaire) ; même jeton
+ipcMain.handle('deverrouiller', () =>
+  traiter(async () => {
+    const { url, expires_in: duree } = await exigerSession().deverrouillage();
+    await shell.openExternal(url);
+    journal(`Navigateur ouvert sur la page de déverrouillage (valable ${duree} s)`);
+    return { duree };
+  })
+);
 ipcMain.handle('quitter', () =>
   traiter(async () => {
     if (session) await session.quitter();

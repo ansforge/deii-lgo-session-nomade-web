@@ -1,0 +1,21 @@
+<%- include('../partials/header', { titrePage: 'Poste verrouillé' }) %>
+<section class="carte poste">
+  <h1>🔒 Client lourd verrouillé</h1>
+  <p>Poste <strong><%= libellePoste %></strong> · session de <strong><%= titulaire %></strong></p>
+  <% if (dejaDeverrouille) { %>
+    <p class="ok">Ce poste n'est pas verrouillé : vous pouvez revenir au client lourd.</p>
+  <% } else { %>
+    <p><strong>Présentez votre MIE</strong> (simple contact, sans code PIN) ; la demande s'ouvre automatiquement :</p>
+    <ul class="choix-mie">
+      <li>vous êtes <strong><%= titulaire %></strong> : le client lourd est déverrouillé ;</li>
+      <li>vous êtes un autre professionnel déjà connecté sur un autre poste : le client lourd passe sur votre
+        session (celle de <%= titulaire %> continue sur ses autres postes).</li>
+    </ul>
+    <button type="button" class="bouton" data-poste-deverrouiller data-demande="<%= demandeId %>">Présenter mon MIE</button>
+    <p class="meta">Pas encore connecté aujourd'hui ? Dans le client lourd : « Quitter ce poste », puis « Se connecter ».</p>
+  <% } %>
+  <p id="poste-statut" class="meta" role="status"></p>
+</section>
+<% if (!nomade) { %><script src="/js/webauthn.js"></script><% } %>
+<script src="/js/poste.js" defer></script>
+<%- include('../partials/footer') %>

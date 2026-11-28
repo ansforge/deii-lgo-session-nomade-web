@@ -82,7 +82,8 @@
     async authentifier(prefixe, corps) {
       const options = await post(`${prefixe}/options`, corps);
       const cred = await navigator.credentials.get({ publicKey: requestOptions(options) });
-      return post(`${prefixe}/verification`, { credential: credentialToJSON(cred) });
+      // Le corps (ex. identifiant de demande) accompagne aussi la vérification
+      return post(`${prefixe}/verification`, { ...(corps || {}), credential: credentialToJSON(cred) });
     },
     messageErreur,
   };

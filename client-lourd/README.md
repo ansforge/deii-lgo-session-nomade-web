@@ -10,9 +10,9 @@ Petit client lourd (Electron) qui teste l'architecture **client lourd + navigate
 - avec ce jeton, il appelle l'API du poste : état de la session, INSi, DMP (test d'existence).
 
 Le client est un **poste de la session nomade**. Le verrouillage, la fin par inactivité ou durée
-maximale et la déconnexion s'appliquent comme dans un navigateur. Le déverrouillage et le changement
-d'utilisateur repassent par le navigateur (`mode=nomade` : présenter son MIE). Les jetons PSC ne
-quittent jamais le serveur.
+maximale et la déconnexion s'appliquent comme dans un navigateur. Le déverrouillage (MIE du
+titulaire, même poste et même jeton) et le changement d'utilisateur (`mode=nomade`) passent par le
+navigateur, en une seule action. Les jetons PSC ne quittent jamais le serveur.
 
 ## Démarrage
 
@@ -46,10 +46,13 @@ module, sont dans `../test/clientLourd.test.js`.
    (le navigateur, plus « Client lourd · <nom du poste> »).
 3. « Vérifier l'identité (INSi) », puis « Consulter le DMP avec cet INS ».
 4. Le client reste inactif 3 minutes (valeur d'essai) pendant que le navigateur est utilisé. Il se
-   verrouille. Le bouton « Déverrouiller avec mon MIE (navigateur) » rouvre le navigateur pour un
-   simple contact du MIE.
-5. « Changer d'utilisateur » : un autre professionnel présente son MIE dans le navigateur. Il faut
-   qu'il ait une session nomade active, ou qu'il se connecte avec PSC.
+   verrouille. L'écran indique le titulaire de la session ; « Présenter mon MIE (navigateur) » ouvre la
+   page du navigateur : un clic, un contact du MIE, et le client reprend tout seul (même jeton). Le MIE
+   du titulaire déverrouille ; celui d'un collègue qui a une session nomade active fait passer le
+   poste sur sa session (celle du titulaire continue ailleurs).
+5. « Changer d'utilisateur » : un autre professionnel clique sur « Présenter mon MIE et autoriser le
+   client lourd » dans le navigateur. Il faut qu'il ait une session nomade active, ou qu'il se
+   connecte avec PSC (lien sur la même page).
 6. « Se déconnecter (tous les postes) » dans le navigateur termine aussi la session du client
    (401 au prochain appel).
 
@@ -76,8 +79,10 @@ Electron ne fait que l'appeler.
    POST /poste/api/activite   signal d'activité de l'utilisateur (au plus toutes les 20 s)
    POST /poste/api/insi       { nomNaissance, prenom, sexe, dateNaissance, lieuNaissance }
    POST /poste/api/dmp        { ins, oid }
+   POST /poste/api/deverrouillage  -> { url, expires_in } : ouvrir url dans le navigateur
+                              (MIE du titulaire), puis attendre que /poste/api/session réponde 200
    POST /poste/api/quitter    le poste quitte la session (les autres postes continuent)
-   401 session terminée -> se reconnecter      440 poste verrouillé -> étape 3 avec mode=nomade
+   401 session terminée -> se reconnecter      440 poste verrouillé -> /poste/api/deverrouillage
    503 API PSC indisponibles (hors PSC)        409 lieu d'exercice à choisir dans le navigateur
 ```
 
