@@ -2,6 +2,11 @@
 <section class="carte">
   <h1>Recevoir un patient</h1>
   <%- include('partials/activite') %>
+  <% const sansPsc = Boolean(horsPsc); %>
+  <% if (sansPsc) { %>
+    <p class="info">Accès hors Pro Santé Connect : la saisie reste possible, mais la vérification INSi et le DMP
+      exigent une connexion PSC (session du proxy). Ces boutons sont désactivés.</p>
+  <% } %>
   <h2>Traits d'identité (vérification INSi)</h2>
   <form method="post" action="/patient/insi" class="grille">
     <label>Nom de naissance
@@ -22,7 +27,7 @@
     <label>Lieu de naissance (code INSEE, facultatif)
       <input name="lieuNaissance" value="<%= patient.lieuNaissance || '' %>" pattern="[0-9AB]{5}" autocomplete="off">
     </label>
-    <div class="actions"><button class="bouton">Rechercher l'INS</button></div>
+    <div class="actions"><button class="bouton" <%= sansPsc ? 'disabled' : '' %>>Rechercher l'INS</button></div>
   </form>
 </section>
 
@@ -41,7 +46,7 @@
         <% }) %>
       </select>
     </label>
-    <div class="actions"><button class="bouton secondaire">Tester l'existence du DMP</button></div>
+    <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Tester l'existence du DMP</button></div>
   </form>
 </section>
 <%- include('partials/footer') %>

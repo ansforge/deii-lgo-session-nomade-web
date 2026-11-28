@@ -10,6 +10,9 @@
 <header class="bandeau">
   <a class="marque" href="/">POC LPS web <span>· via proxy EDC PSC</span></a>
   <nav>
+    <% if (horsPsc) { %>
+      <a href="/patient">Patient</a>
+    <% } %>
     <% if (connecte) { %>
       <a href="/patient">Patient</a>
       <a href="#" data-ouvrir-lieu>Lieu d'exercice</a>
@@ -19,7 +22,7 @@
     <% if (connecte || compte) { %>
       <span class="qui" title="<%= connecte ? 'PSC : ' + pro.nationalId : 'compte ' + compte.login %>">
         <%= connecte ? pro.prenom + ' ' + pro.nom : compte.login %>
-        <span class="pastilles"><% if (connecte) { %><span class="pastille psc">PSC</span><% } %><% if (compte) { %><span class="pastille cpt">compte</span><% } %></span>
+        <span class="pastilles"><% if (connecte) { %><span class="pastille psc">PSC</span><% } %><% if (horsPsc) { %><span class="pastille hors-psc">hors PSC</span><% } %><% if (compte) { %><span class="pastille cpt">compte</span><% } %></span>
       </span>
       <form method="post" action="/auth/logout" class="inline"><button class="lien"
         <%= nomade ? 'title="Termine la session nomade sur tous les postes"' : '' %>><%= nomade ? 'Se déconnecter (tous les postes)' : 'Se déconnecter' %></button></form>
@@ -34,6 +37,19 @@
   <div class="bandeau-alerte">
     <span>Session nomade terminée : <%= nomadeTermine %>.</span>
     <form method="post" action="/nomade/message/fermer" class="inline"><button class="lien" title="Fermer">✕</button></form>
+  </div>
+<% } %>
+<% if (horsPsc) { %>
+  <div class="bandeau-alerte">
+    <span>Accès hors Pro Santé Connect avec votre MIE : les API INSi et DMP sont indisponibles.
+      Fin après <%= horsPsc.inactiviteMinutes %> min d'inactivité.</span>
+    <a href="/auth/login">Se connecter avec Pro Santé Connect</a>
+  </div>
+<% } %>
+<% if (horsPscTermine) { %>
+  <div class="bandeau-alerte">
+    <span>Accès hors Pro Santé Connect terminé : <%= horsPscTermine %>.</span>
+    <form method="post" action="/hors-psc/message/fermer" class="inline"><button class="lien" title="Fermer">✕</button></form>
   </div>
 <% } %>
 <% if (alerteCompte) { %>

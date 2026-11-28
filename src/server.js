@@ -13,6 +13,8 @@ import { compteRouter, fidoRouter } from './routes/compte.js';
 import { SessionsNomades } from './nomade.js';
 import { CleApplication } from './cleApplication.js';
 import { nomadeMiddleware, nomadeRouter, verrouGate } from './routes/nomade.js';
+import { AccesHorsPsc } from './horsPsc.js';
+import { horsPscMiddleware, horsPscRouter } from './routes/horsPsc.js';
 
 const cfg = loadConfig();
 const proxy = new ProxyClient(cfg);
@@ -25,6 +27,7 @@ const db = openDb(path.resolve(ROOT, cfg.app.dataDir || 'data', 'lps-poc.db'));
 const comptes = new Comptes(db);
 const fido = new Fido(db, cfg);
 const nomade = new SessionsNomades(db, cfg, { proxy });
+const accesHorsPsc = new AccesHorsPsc(cfg);
 const app = express();
 
 app.set('view engine', 'ejs');
@@ -45,6 +48,8 @@ app.use(
 
 // Session nomade : recharge la session partagée, applique fin / verrouillage, note l'activité
 app.use(nomadeMiddleware(nomade, cfg));
+// Accès hors PSC (MIE) : fin après inactivité ou durée maximale
+app.use(horsPscMiddleware(accesHorsPsc));
 
 // Données communes aux vues
 app.use((req, res, next) => {
@@ -61,6 +66,9 @@ app.use((req, res, next) => {
   res.locals.alerteCompte = req.session.alerteCompte || null;
   res.locals.nomade ||= null;
   res.locals.nomadeTermine = req.session.nomadeTermine || null;
+  res.locals.horsPsc ||= null;
+  res.locals.horsPscTermine = req.session.horsPscTermine || null;
+  res.locals.horsPscActif = accesHorsPsc.actif;
   next();
 });
 app.use(verrouGate);
@@ -70,6 +78,7 @@ app.use('/auth', authRouter({ cfg, proxy, comptes, nomade }));
 app.use('/compte', compteRouter({ cfg, comptes, fido }));
 app.use('/fido', fidoRouter({ comptes, fido }));
 app.use('/nomade', nomadeRouter({ cfg, comptes, fido, nomade }));
+app.use('/hors-psc', horsPscRouter({ comptes, fido, acces: accesHorsPsc }));
 app.use('/patient', patientRouter({ cfg, proxy }));
 app.use('/contexte', contexteRouter({ cfg, nomade }));
 
@@ -107,5 +116,11 @@ app.listen(cfg.app.port, () => {
   console.log(
     `Session nomade : durée max ${nomade.dureeMaxMs / 60000} min, fin après ${nomade.inactiviteMs / 60000} min d'inactivité, ` +
       `verrouillage d'un poste après ${nomade.verrouillageMs / 60000} min`
+  );
+  console.log(
+    accesHorsPsc.actif
+      ? `Accès hors PSC (MIE, userVerification ${accesHorsPsc.userVerification}) : durée max ${accesHorsPsc.dureeMaxMs / 60000} min, ` +
+          `fin après ${accesHorsPsc.inactiviteMs / 60000} min d'inactivité, sans les API PSC`
+      : 'Accès hors PSC : désactivé'
   );
 });

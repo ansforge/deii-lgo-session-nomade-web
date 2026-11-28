@@ -99,11 +99,17 @@ export class Fido {
     return generateAuthenticationOptions({ rpID: this.rp.id, allowCredentials, userVerification, timeout: 120000 });
   }
 
+  /** Options sans liste de clés : le MIE propose ses clés découvrables pour ce site (accès hors PSC). */
+  async optionsDecouvrables(userVerification) {
+    return generateAuthenticationOptions({ rpID: this.rp.id, allowCredentials: [], userVerification, timeout: 120000 });
+  }
+
   /**
    * Vérifie une assertion. Retourne { userId, credentialId } ou null.
    * @param {number|null} userIdAttendu si fourni, la clé doit appartenir à ce compte
+   * @param {{exigerUv?: boolean}} options exigerUv : la vérification de l'utilisateur (code PIN) doit avoir eu lieu
    */
-  async verifierAuthentification(response, expectedChallenge, userIdAttendu = null) {
+  async verifierAuthentification(response, expectedChallenge, userIdAttendu = null, { exigerUv = false } = {}) {
     const cle = this.db.prepare('SELECT * FROM fido_credentials WHERE id = ?').get(response?.id || '');
     if (!cle || (userIdAttendu !== null && cle.user_id !== userIdAttendu)) return null;
     const v = await verifyAuthenticationResponse({
@@ -117,9 +123,9 @@ export class Fido {
         counter: cle.counter,
         transports: cle.transports ? JSON.parse(cle.transports) : undefined,
       },
-      requireUserVerification: false,
+      requireUserVerification: exigerUv,
     });
-    if (!v.verified) return null;
+    if (!v.verified || (exigerUv && !v.authenticationInfo.userVerified)) return null;
     this.db
       .prepare('UPDATE fido_credentials SET counter = ?, derniere_utilisation = ? WHERE id = ?')
       .run(v.authenticationInfo.newCounter, new Date().toISOString(), cle.id);

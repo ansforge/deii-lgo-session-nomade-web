@@ -43,6 +43,19 @@ cookies et joue le rôle d'un poste.
 - Connexion PSC : le compte est retrouvé par le RPPS (`SubjectNameID` = 8 + RPPS). Si un compte
   ouvert par mot de passe a un autre RPPS, il est déconnecté et un bandeau l'indique.
 
+### Accès hors Pro Santé Connect (PSC indisponible)
+
+- Accueil, carte « Pro Santé Connect indisponible ? » : authentification par le MIE enrôlé dans l'appli,
+  **avec son code PIN** (`userVerification: required` par défaut, deux facteurs puisque PSC
+  n'authentifie pas l'utilisateur). Login facultatif : sans login, le MIE propose ses clés découvrables.
+- Session de l'appli seule, **sans session du proxy** : compte, MIE et écran patient (saisie) restent
+  accessibles ; INSi et DMP sont désactivés (503 si appelés). Bandeau et pastille « hors PSC ».
+- Fin après inactivité (`accesHorsPsc.inactiviteMinutes`, par défaut celle de la session nomade) ou
+  durée maximale (240 min). Pas de session nomade : chaque poste s'authentifie avec son MIE.
+- Dès que PSC est disponible : « S'identifier avec Pro Santé Connect » remplace l'accès hors PSC par
+  une session normale (compte retrouvé par le RPPS, session nomade créée).
+- Configuration : section `accesHorsPsc` (`actif`, `userVerification`, `dureeMaxMinutes`, `inactiviteMinutes`).
+
 ## Démarrage en local
 
 Prérequis : Node.js 22 ou plus, proxy EDC PSC démarré sur `http://localhost:8080` (avec la route `/userinfo`).

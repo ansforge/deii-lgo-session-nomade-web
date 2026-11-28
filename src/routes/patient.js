@@ -1,5 +1,6 @@
 import express from 'express';
 import { requirePsc, requireLieu } from './auth.js';
+import { refuserHorsPsc } from './horsPsc.js';
 import { contexteProfessionnel } from '../psc/professionnel.js';
 import { buildInsiRequest, parseInsiResponse, INSI_ACTION } from '../soap/insi.js';
 import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '../soap/dmp.js';
@@ -28,9 +29,21 @@ function erreurProxy(status) {
 
 export function patientRouter({ cfg, proxy }) {
   const router = express.Router();
-  router.use(requirePsc, requireLieu);
-
   const pro = (req) => contexteProfessionnel(req.session.userinfo, req.session.choixActivite, cfg);
+
+  // Accès hors PSC (MIE) : l'écran patient reste consultable, les appels INSi et DMP sont désactivés
+  router.get('/', (req, res, next) => {
+    if (req.session.horsPsc) {
+      return res.render('patient', {
+        patient: req.session.dernierPatient || cfg.patientParDefaut,
+        dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
+        pro: null,
+      });
+    }
+    next();
+  });
+
+  router.use(refuserHorsPsc, requirePsc, requireLieu);
 
   router.get('/', (req, res) => {
     res.render('patient', {
@@ -264,7 +277,7 @@ export function patientRouter({ cfg, proxy }) {
 
 export function contexteRouter({ cfg, nomade }) {
   const router = express.Router();
-  router.use(requirePsc);
+  router.use(refuserHorsPsc, requirePsc);
 
   router.get('/', (req, res) => {
     res.render('contexte', {

@@ -57,6 +57,15 @@ sessionNomade:
   # Reprise et déverrouillage avec le MIE : simple présence, sans code PIN
   userVerification: discouraged
 
+# Accès hors Pro Santé Connect (PSC indisponible) : session de l'appli ouverte avec le MIE enrôlé,
+# sans session du proxy, donc sans les API INSi et DMP. Section facultative (valeurs par défaut ci-dessous).
+accesHorsPsc:
+  actif: true
+  # required : le MIE exige son code PIN (deux facteurs, PSC n'authentifiant pas l'utilisateur)
+  userVerification: required
+  dureeMaxMinutes: 240
+  inactiviteMinutes: 5        # par défaut : sessionNomade.inactiviteMinutes
+
 psc:
   # Portail PSC où l'utilisateur enrôle sa MIE (environnement BAS) : URL à confirmer
   portailEnrolementUrl: https://wallet.bas.psc.esante.gouv.fr

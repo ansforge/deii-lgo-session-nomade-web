@@ -79,8 +79,8 @@
       const cred = await navigator.credentials.create({ publicKey: creationOptions(options) });
       return post('/fido/enrolement/verification', { credential: credentialToJSON(cred), libelle });
     },
-    async authentifier(prefixe) {
-      const options = await post(`${prefixe}/options`);
+    async authentifier(prefixe, corps) {
+      const options = await post(`${prefixe}/options`, corps);
       const cred = await navigator.credentials.get({ publicKey: requestOptions(options) });
       return post(`${prefixe}/verification`, { credential: credentialToJSON(cred) });
     },
@@ -126,6 +126,25 @@
           location.href = '/';
         } catch (e) {
           afficher('Reprise impossible : ' + messageErreur(e), 'alerte');
+          btn.disabled = false;
+        }
+      })
+    );
+    // Accueil : accès hors Pro Santé Connect avec le MIE (code PIN demandé par le MIE)
+    document.querySelectorAll('[data-hors-psc]').forEach((btn) =>
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const zone = document.getElementById('hors-psc-statut');
+        const afficher = (texte, type) => {
+          zone.textContent = texte;
+          zone.className = type;
+        };
+        afficher('Présentez votre MIE et saisissez son code PIN si demandé…', 'info');
+        try {
+          await window.lpsWebAuthn.authentifier('/hors-psc', { login: document.getElementById('hors-psc-login')?.value || '' });
+          location.href = '/';
+        } catch (e) {
+          afficher('Accès hors PSC impossible : ' + messageErreur(e), 'alerte');
           btn.disabled = false;
         }
       })

@@ -14,6 +14,7 @@
     <tr><th>Session Pro Santé Connect</th><td>
       <% if (connecte && pro.nationalId === compte.nationalId) { %><span class="ok">connecté, rattachée à ce compte</span>
       <% } else if (connecte) { %><span class="ko">connecté avec un autre identifiant (<%= pro.nationalId %>)</span>
+      <% } else if (horsPsc) { %><span class="ko">non connecté : accès hors PSC par le MIE (INSi et DMP indisponibles)</span>
       <% } else { %>non connecté<% } %>
     </td></tr>
   </table>

@@ -79,6 +79,7 @@ p.info { background: var(--bleu-clair); padding: 10px 14px; border-radius: 4px; 
 .pastille { font-size: .7rem; border-radius: 8px; padding: 1px 6px; margin-left: 2px; color: #fff; }
 .pastille.psc { background: var(--bleu); }
 .pastille.cpt { background: var(--gris); }
+.pastille.hors-psc { background: #b34000; }
 .bandeau-alerte { display: flex; justify-content: space-between; gap: 12px; align-items: center;
   background: var(--attention-fond); padding: 10px 24px; border-bottom: 1px solid #e6c96b; }
 ol.parcours { list-style: none; counter-reset: etape; padding: 0; margin: 0; }
@@ -94,7 +95,9 @@ ol.parcours > li:last-child { border-left-color: transparent; }
 .bouton.danger:hover { background: var(--ko-fond); }
 .bouton.petit { padding: 5px 10px; font-size: .85rem; }
 .bouton[disabled] { opacity: .45; cursor: not-allowed; }
-#fido-statut { margin-top: 8px; }
+#fido-statut, #hors-psc-statut { margin-top: 8px; }
+#hors-psc-statut.alerte, #hors-psc-statut.info { padding: 8px 12px; border-radius: 4px; }
+#hors-psc-statut.info { background: var(--bleu-clair); }
 #fido-statut.alerte, #fido-statut.ok, #fido-statut.info { padding: 8px 12px; border-radius: 4px; }
 #fido-statut.ok { background: var(--ok-fond); color: var(--ok); }
 #fido-statut.info { background: var(--bleu-clair); color: var(--texte); }
