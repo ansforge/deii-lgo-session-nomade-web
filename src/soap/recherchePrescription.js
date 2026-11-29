@@ -100,12 +100,19 @@ export function controlerCriteres(c) {
   return erreurs;
 }
 
+/** Attribut SAML texte, omis si la valeur est vide (mêmes attributs que l'assertion INSi). */
+const attribut = (nom, valeur) => (valeur ? `
+          <saml2:Attribute Name="${nom}">
+            <saml2:AttributeValue xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="xs:string">${esc(valeur)}</saml2:AttributeValue>
+          </saml2:Attribute>` : '');
 const rpps = (nationalId) => (/^8\d{11}$/.test(nationalId || '') ? nationalId.slice(1) : nationalId || '');
 const el = (nom, valeur) => (valeur === undefined || valeur === null || valeur === '' ? '' : `\n      <urn3:${nom}>${esc(valeur)}</urn3:${nom}>`);
 
 /**
  * Requête rechercherOrdonnanceNumerique (balises dans l'ordre de la séquence XSD).
- * @param {object} p.pro      contexte professionnel : nationalId (userinfo PSC)
+ * @param {object} p.pro      contexte professionnel : nationalId, codeSpecialiteAMO, secteurActivite. L'attribut
+ *                            gipProfessionCode de SEL-DT-023 n'est pas transmis (retiré à la demande, sans effet
+ *                            constaté sur ER-AMQZRE-36).
  * @param {object} p.criteres critères contrôlés par controlerCriteres
  * @param {object} p.lps      contexte LPS (cfg.lps.insi)
  * @param {string} [p.role]   rôle du prescripteur. SEL-SFG-027 (RG_EP750) indique « Prescripteur », mais le serveur
@@ -120,6 +127,7 @@ export function buildRechercherOrdonnances({ pro, criteres: c, lps, role = '', n
   const parIns = c.modePatient === 'ins';
   return `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:add="http://www.w3.org/2005/08/addressing" xmlns:urn1="urn:siram:lps:ctxlps" xmlns:oas="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd" xmlns:urn2="${s.nsSe}" xmlns:urn3="${s.ns}">
   <soap:Header>
+    <!-- Pas de ContexteBAM : non utilisé par WS_EP2 (SEL-MP-031, § Assertions et contextes) -->
     <add:MessageID>${crypto.randomUUID()}</add:MessageID>
     <add:Action>${s.action}</add:Action>
     <urn1:ContexteLPS Version="01_00">
@@ -142,7 +150,7 @@ export function buildRechercherOrdonnances({ pro, criteres: c, lps, role = '', n
         <saml2:AttributeStatement>
           <saml2:Attribute Name="identifiantFacturation">
             <saml2:AttributeValue xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="xs:string">${esc(c.numeroAM)}</saml2:AttributeValue>
-          </saml2:Attribute>
+          </saml2:Attribute>${attribut('codeSpecialiteAMO', c.specialite || pro.codeSpecialiteAMO)}${attribut('secteurActivite', pro.secteurActivite)}${attribut('codeModeExercice', pro.codeModeExercice)}
         </saml2:AttributeStatement>
       </saml2:Assertion>
     </oas:Security>

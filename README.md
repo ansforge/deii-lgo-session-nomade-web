@@ -98,9 +98,16 @@ cookies et joue le rôle d'un poste.
   | `ordonum` : `rechercherOrdonnanceNumerique` 1.0.0 comme l'exemple GIE 2024 | `SE_RECHORDONUM`, sans version de norme, spécialité ni rôle | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
   | `ordonum07` : le même service, norme 07.00 (SEL-MP-031, SEL-SFG-027) | avec spécialité et `PRESCRIPTEUR/Role` | sans rôle : ER-AMQZRE-36 ; `Prescripteur` (valeur de RG_EP750), `PRESCRIPTEUR`, `P`, `T` : ER-AMQZRE-54 « la donnée <valeur> n'est pas conforme au format attendu » |
 
-  Pour le service 1.0.0, le XSD déclare `Role` en `xsd:string` sans liste de valeurs ; la valeur attendue
-  et la cause de ER-AMQZRE-36 sont demandées au GIE SESAM-Vitale / CNAM. Le rôle se saisit dans le
+  Pour le service 1.0.0, le XSD déclare `Role` en `xsd:string` sans liste de valeurs. ER-AMQZRE-36 persiste
+  aussi avec le numéro AM du médecin connecté et une assertion complétée (`gipProfessionCode` de SEL-DT-023,
+  puis `codeSpecialiteAMO`, `secteurActivite`, `codeModeExercice`) : la valeur du rôle et la cause de
+  ER-AMQZRE-36 sont demandées au GIE SESAM-Vitale / CNAM. Le rôle se saisit dans le
   formulaire (champ « Rôle », vide = balise non transmise) ou par défaut avec `lps.ePrescription.role`.
+- **Assertion PS (Pro Santé Connect)** de la recherche, selon le cadre d'interopérabilité TLSi AMO 1.2.3 :
+  assertion non signée, `NameID NameQualifier="PSC"`, attributs `identifiantFacturation` (identique à l'AM
+  du bloc prescripteur, SEL-MP-031), `codeSpecialiteAMO`, `secteurActivite` et `codeModeExercice` (mode
+  d'exercice de l'activité choisie, obligatoire quand la userinfo contient plusieurs activités). Pas de
+  `ContexteBAM` (non utilisé par ce service). Le numéro AM est prérempli par `professionnels.<id>.identifiantFacturation`.
 - **Numéro AM et droits** : le serveur déduit la profession du numéro AM (`identifiantFacturation`) ;
   avec l'AM d'un pharmacien (002044576 dans le jeu de test), la recherche renvoie ER-AMQZ-55 « Vous n'êtes
   pas autorisé à rechercher la prescription de type PRODUITS_SANTE ». Il faut l'AM du médecin connecté

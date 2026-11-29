@@ -71,6 +71,15 @@ test('recherche : service 1.0.0 comme l’exemple GIE 2024 (sans norme, spécial
   assert.deepEqual(Object.keys(corps.PRESCRIPTEUR).filter((k) => !k.startsWith('@')), ['Identifiant', 'IdentifiantRPPS']);
 });
 
+test('recherche : assertion PSC (attributs du cadre TLSi AMO), sans ContexteBAM', () => {
+  const xml = buildRechercherOrdonnances({ pro: { ...pro, profession: { code: '10' }, secteurActivite: 'SA07', codeModeExercice: 'L' }, criteres: { ...parNir, service: 'eprescr' }, lps });
+  const attrs = [].concat(find(find(parseXml(xml), 'Assertion'), 'AttributeStatement').Attribute);
+  assert.deepEqual(attrs.map((a) => [a['@Name'], text(a.AttributeValue)]),
+    [['identifiantFacturation', '002044576'], ['codeSpecialiteAMO', '01'], ['secteurActivite', 'SA07'], ['codeModeExercice', 'L']]);
+  assert.equal(find(parseXml(xml), 'ContexteBAM'), undefined, 'pas de ContexteBAM (SEL-MP-031)');
+  assert.doesNotMatch(xml, /gipProfessionCode/, 'gipProfessionCode non transmis');
+});
+
 test('recherche : contrôle des critères (RG_EP730 à RG_EP750)', () => {
   assert.deepEqual(controlerCriteres(parNir), []);
   assert.match(controlerCriteres({ ...parNir, modePatient: '' }).join(), /critère patient/);

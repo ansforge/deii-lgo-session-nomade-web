@@ -88,21 +88,22 @@ const libelleDe = (o) => pick(o, ['raisonSocialeSite', 'enseigneCommercialeSite'
  */
 export function listActivites(userinfo) {
   const lieux = [];
-  const walk = (node, chemin, exercice) => {
+  const walk = (node, chemin, exercice, modeHerite) => {
     if (node === null || typeof node !== 'object') return;
     if (Array.isArray(node)) {
-      node.forEach((n, i) => walk(n, `${chemin}[${i}]`, exercice));
+      node.forEach((n, i) => walk(n, `${chemin}[${i}]`, exercice, modeHerite));
       return;
     }
     const ex = node.codeProfession !== undefined ? node : exercice;
+    const mode = node.codeModeExercice !== undefined ? node.codeModeExercice : modeHerite;
     const secteur = secteurDe(node);
     const identifiantStructure = structureDe(node);
     if (chemin && (secteur || identifiantStructure)) {
-      lieux.push({ key: chemin, secteur, identifiantStructure, libelle: libelleDe(node), exercice: ex || {} });
+      lieux.push({ key: chemin, secteur, identifiantStructure, libelle: libelleDe(node), exercice: ex || {}, modeExercice: code(mode) });
     }
-    for (const [k, v] of Object.entries(node)) walk(v, chemin ? `${chemin}.${k}` : k, ex);
+    for (const [k, v] of Object.entries(node)) walk(v, chemin ? `${chemin}.${k}` : k, ex, mode);
   };
-  walk(userinfo || {}, '', null);
+  walk(userinfo || {}, '', null, undefined);
 
   // Repli : secteur porté directement à la racine de la userinfo
   if (!lieux.length && userinfo && (secteurDe(userinfo) || structureDe(userinfo))) {
@@ -149,6 +150,10 @@ export function contexteProfessionnel(userinfo, choix, cfg) {
     secteurActivite: code(choix?.secteur).toUpperCase() || lieu.secteur || '',
     identifiantStructure: choix?.identifiantStructure || complements.identifiantStructure || lieu.identifiantStructure || '',
     structureLibelle: lieu.libelle || '',
+    // Mode d'exercice de l'activité choisie (TRE_R23) : attribut codeModeExercice de l'assertion PS, obligatoire
+    // avec PSC si la userinfo contient plusieurs activités (cadre d'interopérabilité TLSi AMO 1.2.3)
+    codeModeExercice: lieu.modeExercice || complements.codeModeExercice || '',
+    nombreActivites: lieux.length,
     identifiantFacturation: complements.identifiantFacturation || '',
     codeSpecialiteAMO: complements.codeSpecialiteAMO || '',
     activiteKey: lieu.key,

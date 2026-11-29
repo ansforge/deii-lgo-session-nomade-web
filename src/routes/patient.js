@@ -70,7 +70,7 @@ export function patientRouter({ cfg, proxy }) {
       patient: req.session.dernierPatient || cfg.patientParDefaut,
       dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
       numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
-      numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
+      numeroAM: req.session.numeroAM || pro(req).identifiantFacturation || '', // saisi (absent de la userinfo), prérempli par config.professionnels
       recherche: req.session.rechercheON || rechercheParDefaut(pro(req), cfg.lps.ePrescription?.role ?? '', cfg.lps.ePrescription?.serviceRecherche || SERVICE_RECHERCHE_DEFAUT),
       pro: pro(req),
     });
