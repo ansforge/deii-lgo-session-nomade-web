@@ -1,10 +1,11 @@
-# POC LPS web — INSi et DMP via le proxy EDC PSC
+# POC LPS web — INSi, DMP et ordonnance numérique via le proxy EDC PSC
 
 Application web de démonstration (Node.js + Express, pages EJS) :
 
 1. le professionnel s'authentifie via **Pro Santé Connect** par le **proxy EDC PSC** (flux Authorization Code) ;
 2. il vérifie l'identité d'un patient sur **INSi** (DESIR, `rechercherInsAvecTraitsIdentite`) ;
-3. il teste l'existence du **DMP** du patient à partir de son INS (TD0.2).
+3. il teste l'existence du **DMP** du patient à partir de son INS (TD0.2), et consulte une
+   **ordonnance numérique** par son numéro (API PSC e-prescription, via DESIR).
 
 4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa MIE FIDO** dans l'appli, puis sur
    le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée au compte par le RPPS.
@@ -63,6 +64,23 @@ cookies et joue le rôle d'un poste.
   une session normale (compte retrouvé par le RPPS, session nomade créée).
 - Configuration : section `accesHorsPsc` (`actif`, `userVerification`, `dureeMaxMinutes`, `inactiviteMinutes`).
 
+### Ordonnance numérique (appli web)
+
+- Page patient, carte « Ordonnance numérique » : **numéro de prescription** (prérempli par
+  `patientParDefaut.numeroPrescription`) et **numéro AM** du professionnel (identifiant de facturation,
+  9 chiffres), **à saisir** car absent de la userinfo PSC ; il est mémorisé pour la session.
+- Requête SOAP `consulterEPrescription` (`SE_CONSEPRESCR`, norme 04.00, action
+  `urn:serviceaccueileprescription:1.2.1:consulterEPrescription`) : `ContexteLPS`, assertion SAML
+  (`NameID` = identifiant national, attribut `identifiantFacturation` = numéro AM), numéro de
+  prescription, acteur de santé (numéro AM et RPPS).
+- Envoyée sur la route DESIR du proxy (`proxy.routes.ePrescription`, par défaut celle d'INSi,
+  `/send/desir`) : DESIR aiguille selon l'action SOAP.
+- Réponse `SE_ARCONSEPRESCR` présentée de façon structurée : prescription, lignes prescrites
+  (médicament, dispositif médical…), prescripteur, patient (complété par les délivrances : nom, NIR,
+  régime), délivrances de la plus récente à la plus ancienne (celles faites avec votre numéro AM sont
+  surlignées), détail aplati, requête et réponse brutes. La réponse ne contient pas de QR code.
+- Désactivée en accès hors PSC ; non proposée dans le client lourd.
+
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)
 
 Un client lourd de démonstration (Electron) est fourni dans [client-lourd/](client-lourd/README.md).
@@ -118,14 +136,14 @@ Navigateur ──► appli /auth/login ──302──► proxy /authorize ─�
                                                               (token exchanges DMP, DESIR)
 Navigateur ◄──302── proxy : <appli>/auth/psc-retour?proxy_session_id=…&national_id=…
 appli ──► proxy GET /userinfo            (cookie proxy_session_id=<id>)
-appli ──► proxy POST /send/desir         (SOAP INSi)
+appli ──► proxy POST /send/desir         (SOAP INSi, ordonnance numérique)
 appli ──► proxy POST /send/dmp/patients  (SOAP DMP TD0.2)
 ```
 
 - Le serveur de l'appli garde l'identifiant de session du proxy ; le navigateur ne détient que le cookie `lps.sid` de l'appli.
 - Les requêtes SOAP sont construites à partir de trois sources :
   - la **userinfo PSC** (identifiant national, profession, spécialité, secteur et structure de l'activité choisie) ;
-  - la **saisie** (traits d'identité du patient, INS) ;
+  - la **saisie** (traits d'identité du patient, INS ; numéro de prescription et numéro AM pour l'ordonnance numérique) ;
   - la **configuration** (données du LPS, `identifiantFacturation` et `codeSpecialiteAMO` par professionnel).
 - La page **Contexte** montre les valeurs injectées dans les assertions SAML et la userinfo brute.
 - Chaque résultat affiche la requête envoyée et la réponse brute.
@@ -136,6 +154,7 @@ appli ──► proxy POST /send/dmp/patients  (SOAP DMP TD0.2)
 | `src/psc/professionnel.js` | userinfo PSC → contexte du professionnel |
 | `src/soap/insi.js` | requête et réponse INSi |
 | `src/soap/dmp.js` | assertion VIHF, requête et réponse DMP TD0.2 |
+| `src/soap/eprescription.js` | requête et lecture de la réponse ordonnance numérique |
 | `config/config.example.yml` | modèle de configuration |
 
 ## Authentification de l'appli auprès du proxy
