@@ -49,4 +49,18 @@
     <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Tester l'existence du DMP</button></div>
   </form>
 </section>
+
+<section class="carte">
+  <h2>Ordonnance numérique</h2>
+  <p class="meta">Consultation d'une prescription sur l'API PSC ordonnance numérique (DESIR, Assurance Maladie), par son numéro.</p>
+  <form method="post" action="/patient/eprescription" class="grille">
+    <label>Numéro de prescription
+      <input name="numero" required pattern="[A-Za-z0-9]{1,40}" placeholder="02ZAG1NL1J5AS7ANFH" value="<%= numeroPrescription %>" autocomplete="off">
+    </label>
+    <label>Votre numéro AM (identifiant de facturation, 9 chiffres)
+      <input name="numeroAM" required pattern="[0-9]{9}" inputmode="numeric" placeholder="002044576" value="<%= numeroAM %>" autocomplete="off">
+    </label>
+    <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Consulter la prescription</button></div>
+  </form>
+</section>
 <%- include('partials/footer') %>

@@ -7,6 +7,7 @@ import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '.
 import { extractEnvelope, prettyXml } from '../soap/xml.js';
 import { buildTd03, parseTd03, td03Parametres, buildTd31, parseTd31, TD31_ACTION, dateParDefaut } from '../soap/dmpConsultation.js';
 import { buildTd32, parseTd32, TD32_ACTION, lireCda, sectionsVsm, syntheseParcours } from '../soap/dmpDocument.js';
+import { buildConsulterEPrescription, parseConsulterEPrescription, EPRESCRIPTION_ACTION, numeroPrescriptionValide, numeroAMValide } from '../soap/eprescription.js';
 
 /** Échange SOAP présenté à l'écran : requête, réponse brute, statut. */
 function echange(requete, reponse) {
@@ -37,6 +38,8 @@ export function patientRouter({ cfg, proxy }) {
       return res.render('patient', {
         patient: req.session.dernierPatient || cfg.patientParDefaut,
         dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
+        numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
+        numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
         pro: null,
       });
     }
@@ -49,6 +52,8 @@ export function patientRouter({ cfg, proxy }) {
     res.render('patient', {
       patient: req.session.dernierPatient || cfg.patientParDefaut,
       dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
+      numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
+      numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
       pro: pro(req),
     });
   });
@@ -68,6 +73,30 @@ export function patientRouter({ cfg, proxy }) {
       const r = await proxy.sendSoap(req.session.proxySessionId, cfg.proxy.routes.insi, xml, INSI_ACTION);
       const resultat = r.contentType.includes('xml') || r.body.includes('Envelope') ? parseInsiResponse(r.body) : null;
       res.render('insi', { patient, resultat, erreur: resultat ? null : erreurProxy(r.status), echange: echange(xml, r) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Ordonnance numérique (API PSC, via DESIR) : consultation d'une prescription par son numéro
+  router.post('/eprescription', async (req, res, next) => {
+    try {
+      const numero = (req.body.numero || '').trim().toUpperCase();
+      // Numéro AM (identifiant de facturation) : absent de la userinfo PSC, saisi par le professionnel
+      const numeroAM = (req.body.numeroAM || '').trim();
+      if (!numeroPrescriptionValide(numero)) {
+        return res.status(400).render('error', { titre: 'Numéro de prescription invalide', message: 'Saisir un numéro alphanumérique (40 caractères au plus).' });
+      }
+      if (!numeroAMValide(numeroAM)) {
+        return res.status(400).render('error', { titre: 'Numéro AM invalide', message: "Saisir le numéro d'identification Assurance Maladie (identifiant de facturation, 9 chiffres)." });
+      }
+      req.session.dernierePrescription = numero;
+      req.session.numeroAM = numeroAM;
+      const route = cfg.proxy.routes.ePrescription || cfg.proxy.routes.insi; // même point d'accès DESIR qu'INSi
+      const xml = buildConsulterEPrescription({ pro: { ...pro(req), identifiantFacturation: numeroAM }, numero, lps: cfg.lps.ePrescription || cfg.lps.insi });
+      const r = await proxy.sendSoap(req.session.proxySessionId, route, xml, EPRESCRIPTION_ACTION);
+      const resultat = r.body.includes('Envelope') ? parseConsulterEPrescription(r.body) : null;
+      res.render('eprescription', { numero, numeroAM, resultat, erreur: resultat ? null : erreurProxy(r.status), echange: echange(xml, r) });
     } catch (e) {
       next(e);
     }

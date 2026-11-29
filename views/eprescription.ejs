@@ -1,0 +1,105 @@
+<%- include('partials/header', { titrePage: 'Ordonnance numérique' }) %>
+<%
+  const jour = function (iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(iso || '');
+    return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] + ':' + m[5] : '') : (iso || '—');
+  };
+  const ouiNon = function (v) { return v === true ? 'oui' : v === false ? 'non' : '—'; };
+  const nomPro = function (p) { return p ? [p.prenom, p.nom].filter(Boolean).join(' ') : '—'; };
+%>
+<section class="carte">
+  <h1>Ordonnance numérique</h1>
+  <p class="meta">Prescription <strong><%= numero %></strong> · votre numéro AM <%= numeroAM %> — <a href="/patient">autre prescription</a></p>
+
+  <% if (erreur) { %>
+    <p class="alerte"><%= erreur %></p>
+  <% } else if (resultat && resultat.fault) { %>
+    <div class="alerte">
+      <strong>SOAP Fault</strong> <%= resultat.fault.code %> <%= resultat.fault.subcode %><br>
+      <%= resultat.fault.reason %>
+      <% if (resultat.fault.detail) { %><pre><%= resultat.fault.detail %></pre><% } %>
+    </div>
+  <% } else if (resultat && resultat.erreur) { %>
+    <p class="alerte"><%= resultat.erreur %></p>
+  <% } else if (resultat) { %>
+    <% if (resultat.codeCR) { %>
+      <p class="cr cr-<%= resultat.codeCR %>">Compte rendu <strong><%= resultat.codeCR %></strong> — <%= resultat.libelleCR %></p>
+    <% } %>
+    <% resultat.erreurs.forEach(function (e) { %><p class="alerte"><%= e %></p><% }) %>
+
+    <% if (resultat.prescription) { const p = resultat.prescription; %>
+      <div class="grille-presc">
+        <table class="fiche">
+          <tr><th colspan="2">Prescription</th></tr>
+          <tr><td>Date</td><td><%= jour(p.date) %></td></tr>
+          <tr><td>Type</td><td><%= p.type === 'PRODUITS_SANTE' ? 'Produits de santé' : p.type %></td></tr>
+          <tr><td>Lignes</td><td><%= p.nbLignes || p.lignes.length %></td></tr>
+          <tr><td>Consentement</td><td><%= ouiNon(p.consentement) %></td></tr>
+          <tr><td>Domicile · urgence · militaire</td><td><%= ouiNon(p.domicile) %> · <%= ouiNon(p.urgence) %> · <%= ouiNon(p.militaire) %></td></tr>
+        </table>
+        <table class="fiche">
+          <tr><th colspan="2">Prescripteur</th></tr>
+          <% const pr = resultat.prescripteur || {}; %>
+          <tr><td>Nom</td><td><%= nomPro(resultat.prescripteur) %></td></tr>
+          <tr><td>RPPS</td><td><%= pr.rpps || '—' %></td></tr>
+          <tr><td>N° AM</td><td><%= pr.am || '—' %></td></tr>
+          <tr><td>Spécialité</td><td><%= pr.specialite || '—' %></td></tr>
+        </table>
+        <table class="fiche">
+          <tr><th colspan="2">Patient</th></tr>
+          <% const pa = resultat.patient; %>
+          <tr><td>Nom</td><td><%= [pa.prenom, pa.nom].filter(Boolean).join(' ') || '—' %><%= pa.nomUsage && pa.nomUsage !== pa.nom ? ' (usage : ' + pa.nomUsage + ')' : '' %></td></tr>
+          <tr><td>Date de naissance</td><td><%= jour(pa.dateNaissance) %></td></tr>
+          <tr><td>NIR</td><td><%= pa.nir || '—' %></td></tr>
+          <tr><td>Régime / organisme / centre</td><td><%= pa.regime || '—' %></td></tr>
+        </table>
+      </div>
+
+      <h2>Lignes prescrites</h2>
+      <table class="valeurs lignes-presc">
+        <tr><th>N°</th><th>Type</th><th>Produit</th><th>Code</th><th>Posologie</th><th>Renouv.</th><th>Indicateurs</th></tr>
+        <% p.lignes.forEach(function (l) { %>
+          <tr><td><%= l.numero %></td><td><%= l.typeLibelle %></td><td><strong><%= l.libelle %></strong></td><td><code><%= l.code %></code></td>
+            <td><%= l.posologie || '—' %></td><td><%= l.renouvellements || '0' %></td><td><%= l.indicateurs.join(', ') || '—' %></td></tr>
+        <% }) %>
+      </table>
+    <% } %>
+
+    <% if (resultat.executions.length) { %>
+      <h2>Délivrances (<%= resultat.executions.length %>)</h2>
+      <p class="meta">Les plus récentes d'abord. Surlignées : délivrances avec votre numéro AM.</p>
+      <table class="valeurs">
+        <tr><th>Date</th><th>Exécutant</th><th>Produits délivrés</th><th>Facture</th></tr>
+        <% resultat.executions.forEach(function (e) { const ex = e.executant || {}; %>
+          <tr class="<%= ex.am && ex.am === numeroAM ? 'moi' : '' %>">
+            <td><%= jour(e.date) %></td>
+            <td><%= nomPro(e.executant) %><br><small>RPPS <%= ex.rpps || '—' %> · AM <%= ex.am || '—' %></small></td>
+            <td><% e.lignes.forEach(function (l) { %>
+              <div><%= l.libelle %> <small>(<%= l.typeLibelle %><%= l.quantite ? ', ' + l.quantite + ' cond.' : '' %><%= l.dureeTraitement ? ', ' + l.dureeTraitement + ' j' : '' %><%= l.acquisition ? ', acquisition ' + l.acquisition : '' %>)</small></div>
+            <% }) %></td>
+            <td><%= e.facture.numero ? 'n° ' + e.facture.numero + (e.facture.lot ? ', lot ' + e.facture.lot : '') : '—' %></td>
+          </tr>
+        <% }) %>
+      </table>
+    <% } else if (resultat.prescription) { %>
+      <p class="meta">Aucune délivrance enregistrée.</p>
+    <% } %>
+
+    <% if (!resultat.prescription && !resultat.executions.length && !resultat.lignes.length) { %>
+      <p class="meta">Réponse sans contenu exploitable : voir la réponse brute ci-dessous.</p>
+    <% } %>
+    <% if (resultat.lignes.length) { %>
+      <details>
+        <summary>Détail de la réponse <code><%= resultat.element %></code> (<%= resultat.lignes.length %> valeurs<%= resultat.lignes.length >= 300 ? ', 300 premières' : '' %>)</summary>
+        <table class="valeurs">
+          <tr><th>Élément</th><th>Valeur</th></tr>
+          <% resultat.lignes.forEach(function (l) { %>
+            <tr><td><code><%= l.chemin %></code></td><td><%= l.valeur %></td></tr>
+          <% }) %>
+        </table>
+      </details>
+    <% } %>
+  <% } %>
+</section>
+<%- include('partials/echange') %>
+<%- include('partials/footer') %>

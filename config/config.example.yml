@@ -31,6 +31,7 @@ proxy:
   timeoutMs: 30000
   routes:
     insi: /send/desir
+    ePrescription: /send/desir                 # ordonnance numérique (même point d'accès DESIR qu'INSi)
     dmpPatients: /send/dmp/patients
     dmpRegistry: /send/dmp/registry            # TD3.1 recherche de documents (ITI-18)
     dmpHabilitations: /send/dmp/habilitations  # TD0.3 autorisation d'accès
@@ -135,3 +136,5 @@ patientParDefaut:
   # Accès direct au DMP : INS de NESSI RUTH
   ins: "277076322082910"
   oid: 1.2.250.1.213.1.4.10
+  # Ordonnance numérique : numéro de prescription de test proposé par défaut (le numéro AM est saisi)
+  numeroPrescription: 02ZAG1NL1J5AS7ANFH

@@ -148,3 +148,20 @@ details.meta-doc summary { font-size: .78rem; }
 .choix-connexion > div { border: 1px solid var(--bord); border-radius: 6px; padding: 12px 14px; text-align: center; }
 .choix-connexion h2 { font-size: 1.05rem; margin-top: 0; }
 .choix-connexion .bouton-psc img { height: 54px; }
+
+/* Ordonnance numérique : valeurs de la réponse */
+table.valeurs { width: 100%; border-collapse: collapse; font-size: .9rem; }
+table.valeurs th, table.valeurs td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--bord); vertical-align: top; }
+table.valeurs td code { font-size: .8rem; color: var(--gris); }
+.grille-presc { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 12px 0 8px; }
+table.fiche { width: 100%; border-collapse: collapse; font-size: .9rem; border: 1px solid var(--bord); }
+table.fiche th { text-align: left; background: #f0f0fa; color: var(--bleu); padding: 6px 8px; }
+table.fiche td { padding: 4px 8px; border-top: 1px solid var(--bord); vertical-align: top; }
+table.fiche td:first-child { color: var(--gris); width: 45%; }
+table.valeurs tr.moi td { background: #fff8e1; }
+table.valeurs small { color: var(--gris); }
+table.lignes-presc th:nth-child(1) { width: 4%; }
+table.lignes-presc th:nth-child(2) { width: 13%; }
+table.lignes-presc th:nth-child(3) { width: 26%; }
+table.lignes-presc th:nth-child(5) { width: 27%; }
+table.valeurs td code { white-space: nowrap; }
