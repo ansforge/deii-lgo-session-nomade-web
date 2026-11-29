@@ -95,8 +95,12 @@ lps:
   # Ordonnance numérique (facultatif) : contexte LPS d'INSi par défaut. role : valeur par défaut de la balise
   # Role de la recherche (facultative dans le XSD ; vide = non transmise). SEL-SFG-027 indique « Prescripteur »
   # mais le serveur de test la rejette (ER-AMQZ-54). Modifiable aussi dans le formulaire de recherche.
+  # serviceRecherche : eprescr (rechercherEPrescription 1.2.1 du service d'accueil, par défaut, seul
+  # service qui fonctionne sur le serveur de test), ordonum (rechercherOrdonnanceNumerique 1.0.0 comme
+  # l'exemple GIE) ou ordonum07 (1.0.0 avec norme 07.00, spécialité et rôle) : ER-AMQZRE-36 / 54.
   # ePrescription:
   #   role: ''
+  #   serviceRecherche: eprescr
   dmp:
     lpsId: 01.01.01.01
     nom: LPS_ANS

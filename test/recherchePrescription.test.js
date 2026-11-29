@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, RECHERCHE_ACTION } from '../src/soap/recherchePrescription.js';
+import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, RECHERCHE_ACTION, actionRecherche } from '../src/soap/recherchePrescription.js';
 import { parseXml, find, text } from '../src/soap/xml.js';
 
 const lps = { idam: 'TESTCNDA0000', idamR: '4', version: '1.00.00', instance: 'inst-1', nom: 'LPS GIE SV', samlIssuer: '1.2.250.1.241.1.1.356' };
 const pro = { nationalId: '899700506928' };
 const parNir = {
   type: 'PRODUITS_SANTE', sousType: '', modePatient: 'nir', nirOD: '1760163220758', nir: '', dateNai: '1976-01-01', rang: '1',
-  matriculeINS: '', dateNaiINS: '', periode: 'prescription', debut: '2022-05-01', fin: '2022-05-10', numeroAM: '002044576', specialite: '01',
+  matriculeINS: '', dateNaiINS: '', periode: 'prescription', debut: '2022-05-01', fin: '2022-05-10', numeroAM: '002044576', specialite: '01', service: 'ordonum07',
 };
 
 test('recherche : requête SE_RECHORDONUM conforme au XSD (ordre, norme 07.00, prescripteur, SAML)', () => {
@@ -42,6 +42,35 @@ test('recherche : par INS et par période d’exécution ; rôle configurable', 
   assert.equal(corps.NumNIROD, undefined, 'critères patient exclusifs');
 });
 
+test('recherche : service rechercherEPrescription 1.2.1 (par défaut), comme l’exemple officiel', () => {
+  const c = { ...parNir, service: 'eprescr', numeroAM: '001095272' };
+  const xml = buildRechercherOrdonnances({ pro, criteres: c, lps });
+  const doc = parseXml(xml);
+  assert.equal(text(find(doc, 'Action')), 'urn:serviceaccueileprescription:1.2.1:rechercherEPrescription');
+  assert.equal(actionRecherche('eprescr'), text(find(doc, 'Action')));
+  assert.match(xml, /xmlns:urn2="urn:ir:se_recheprescr"/);
+  assert.match(xml, /xmlns:urn3="urn:ir:recheprescr"/);
+  const corps = find(doc, 'SE_RECHEPRESCR');
+  assert.deepEqual(Object.keys(corps).filter((k) => !k.startsWith('@')),
+    ['Horodatage', 'TypePrescription', 'DatePrescriptionDebut', 'DatePrescriptionFin', 'NumNIROD', 'DateNai', 'Rang', 'PRESCRIPTEUR']);
+  assert.deepEqual(Object.keys(corps.PRESCRIPTEUR).filter((k) => !k.startsWith('@')), ['Identifiant', 'IdentifiantRPPS']);
+  const r = parseRechercherOrdonnances(`<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>
+    <a:SE_ARRECHEPRESCR xmlns:a="urn:ir:se_ar_recheprescr" xmlns:b="urn:ir:ar_recheprescr"><b:ARRECHEPRESCR><b:PRESCRIPTION><b:Numero>02ZAG1NL1J5AS7ANFH</b:Numero><b:Type>PRODUITS_SANTE</b:Type></b:PRESCRIPTION></b:ARRECHEPRESCR></a:SE_ARRECHEPRESCR>
+    </soap:Body></soap:Envelope>`);
+  assert.deepEqual(r.prescriptions.map((p) => p.numero), ['02ZAG1NL1J5AS7ANFH']);
+});
+
+test('recherche : service 1.0.0 comme l’exemple GIE 2024 (sans norme, spécialité ni rôle)', () => {
+  const c = { ...parNir, service: 'ordonum', numeroAM: '001072164' };
+  const doc = parseXml(buildRechercherOrdonnances({ pro, criteres: c, lps, role: '' }));
+  assert.equal(text(find(doc, 'Action')), RECHERCHE_ACTION);
+  assert.equal(actionRecherche(undefined), actionRecherche('eprescr'), 'service par défaut : 1.2.1');
+  const corps = find(doc, 'SE_RECHORDONUM');
+  assert.deepEqual(Object.keys(corps).filter((k) => !k.startsWith('@')),
+    ['Horodatage', 'TypePrescription', 'DatePrescriptionDebut', 'DatePrescriptionFin', 'NumNIROD', 'DateNai', 'Rang', 'PRESCRIPTEUR']);
+  assert.deepEqual(Object.keys(corps.PRESCRIPTEUR).filter((k) => !k.startsWith('@')), ['Identifiant', 'IdentifiantRPPS']);
+});
+
 test('recherche : contrôle des critères (RG_EP730 à RG_EP750)', () => {
   assert.deepEqual(controlerCriteres(parNir), []);
   assert.match(controlerCriteres({ ...parNir, modePatient: '' }).join(), /critère patient/);
@@ -53,6 +82,8 @@ test('recherche : contrôle des critères (RG_EP730 à RG_EP750)', () => {
   assert.match(controlerCriteres({ ...parNir, type: 'AUTRE' }).join(), /Type/);
   assert.match(controlerCriteres({ ...parNir, numeroAM: '123' }).join(), /AM/);
   assert.deepEqual(controlerCriteres({ ...parNir, periode: '' }), [], 'période facultative');
+  assert.deepEqual(controlerCriteres({ ...parNir, specialite: '' }), [], 'spécialité facultative');
+  assert.match(controlerCriteres({ ...parNir, service: 'x' }).join(), /Service/);
 });
 
 test('recherche : lecture de SE_ARRECHORDONUM (prescriptions, erreurs, SOAP Fault)', () => {

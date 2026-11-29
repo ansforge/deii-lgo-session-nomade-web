@@ -6,7 +6,7 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 2. il vérifie l'identité d'un patient sur **INSi** (DESIR, `rechercherInsAvecTraitsIdentite`) ;
 3. il teste l'existence du **DMP** du patient à partir de son INS (TD0.2), et consulte une
    **ordonnance numérique** par son numéro (API PSC e-prescription, via DESIR), avec son QR code
-   reconstitué, et recherche les ordonnances d'un patient (recherche bloquée côté serveur de test, voir plus bas).
+   reconstitué, et recherche les ordonnances d'un patient (`rechercherEPrescription` 1.2.1).
 
 4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa MIE FIDO** dans l'appli, puis sur
    le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée au compte par le RPPS.
@@ -87,21 +87,25 @@ cookies et joue le rôle d'un poste.
   connu qu'après une délivrance, le QR code n'est pas reconstituable pour une ordonnance non exécutée.
   Test de relecture par `jsqr`.
 - **Recherche des ordonnances** (`POST /eprescription/recherche`, `src/soap/recherchePrescription.js`) :
-  service `rechercherOrdonnanceNumerique` 1.0.0 (`SE_RECHORDONUM`, norme 07.00, SEL-MP-031, SEL-SFG-027) ;
   critères : type et sous-type, patient (NIR de l'ouvrant droit + date de naissance + rang, **ou**
-  matricule INS), une période de 60 jours au plus, numéro AM et code spécialité du prescripteur. Les
-  résultats (30 au plus) renvoient vers la consultation.
-- **Recherche bloquée : valeur de `PRESCRIPTEUR/Role` inconnue.** Le serveur de test rejette toutes les
-  valeurs essayées, dont celle de la spécification :
+  matricule INS), une période de 60 jours au plus, numéro AM du prescripteur. Les résultats (30 au plus)
+  renvoient vers la consultation. Le champ « Service » du formulaire choisit l'opération (défaut :
+  `lps.ePrescription.serviceRecherche`) :
 
-  | `Role` | Réponse |
-  |---|---|
-  | absent | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
-  | `Prescripteur` (SEL-SFG-027, RG_EP750), `PRESCRIPTEUR`, `P`, `T` | ER-AMQZRE-54 « la donnée <valeur> n'est pas conforme au format attendu » |
+  | Service | Requête | Serveur de test |
+  |---|---|---|
+  | `eprescr` (**défaut**) : `rechercherEPrescription` 1.2.1 du service d'accueil (comme `consulterEPrescription`) | `SE_RECHEPRESCR`, sans version de norme, spécialité ni rôle (exemple officiel GIE) | **fonctionne** : ER-AM06-03 « Aucun résultat » ou liste |
+  | `ordonum` : `rechercherOrdonnanceNumerique` 1.0.0 comme l'exemple GIE 2024 | `SE_RECHORDONUM`, sans version de norme, spécialité ni rôle | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
+  | `ordonum07` : le même service, norme 07.00 (SEL-MP-031, SEL-SFG-027) | avec spécialité et `PRESCRIPTEUR/Role` | sans rôle : ER-AMQZRE-36 ; `Prescripteur` (valeur de RG_EP750), `PRESCRIPTEUR`, `P`, `T` : ER-AMQZRE-54 « la donnée <valeur> n'est pas conforme au format attendu » |
 
-  Le XSD déclare `Role` en `xsd:string` sans liste de valeurs et aucun exemple officiel ne le renseigne :
-  la valeur est demandée au GIE SESAM-Vitale / CNAM. En attendant, elle se saisit dans le formulaire
-  (champ « Rôle », vide = balise non transmise) ou se fixe par défaut avec `lps.ePrescription.role`.
+  Pour le service 1.0.0, le XSD déclare `Role` en `xsd:string` sans liste de valeurs ; la valeur attendue
+  et la cause de ER-AMQZRE-36 sont demandées au GIE SESAM-Vitale / CNAM. Le rôle se saisit dans le
+  formulaire (champ « Rôle », vide = balise non transmise) ou par défaut avec `lps.ePrescription.role`.
+- **Numéro AM et droits** : le serveur déduit la profession du numéro AM (`identifiantFacturation`) ;
+  avec l'AM d'un pharmacien (002044576 dans le jeu de test), la recherche renvoie ER-AMQZ-55 « Vous n'êtes
+  pas autorisé à rechercher la prescription de type PRODUITS_SANTE ». Il faut l'AM du médecin connecté
+  (le serveur de test accepte aussi l'AM d'un autre médecin de test, par exemple 001095272). Avant le DCE,
+  un prescripteur ne trouve que ses propres ordonnances et celles de ses remplaçants.
 - Désactivée en accès hors PSC ; non proposée dans le client lourd.
 
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)

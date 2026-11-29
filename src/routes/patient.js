@@ -9,10 +9,10 @@ import { buildTd03, parseTd03, td03Parametres, buildTd31, parseTd31, TD31_ACTION
 import { buildTd32, parseTd32, TD32_ACTION, lireCda, sectionsVsm, syntheseParcours } from '../soap/dmpDocument.js';
 import { buildConsulterEPrescription, parseConsulterEPrescription, EPRESCRIPTION_ACTION, numeroPrescriptionValide, numeroAMValide } from '../soap/eprescription.js';
 import { code2D } from '../soap/code2d.js';
-import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, RECHERCHE_ACTION } from '../soap/recherchePrescription.js';
+import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, actionRecherche, SERVICE_RECHERCHE_DEFAUT } from '../soap/recherchePrescription.js';
 
 /** Critères de recherche proposés par défaut : type produits de santé, période de prescription des 30 derniers jours. */
-function rechercheParDefaut(pro, role = '') {
+function rechercheParDefaut(pro, role = '', service = SERVICE_RECHERCHE_DEFAUT) {
   const jour = (d) => d.toISOString().slice(0, 10);
   const auj = new Date();
   return {
@@ -21,6 +21,7 @@ function rechercheParDefaut(pro, role = '') {
     debut: jour(new Date(auj.getTime() - 30 * 86400000)), fin: jour(new Date(auj.getTime() + 86400000)), // jour X : fin = X + 1
     specialite: pro?.codeSpecialiteAMO || '',
     role, // vide : balise Role non transmise
+    service,
   };
 }
 
@@ -55,7 +56,7 @@ export function patientRouter({ cfg, proxy }) {
         dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
         numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
         numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
-        recherche: req.session.rechercheON || rechercheParDefaut(null, cfg.lps.ePrescription?.role ?? ''),
+        recherche: req.session.rechercheON || rechercheParDefaut(null, cfg.lps.ePrescription?.role ?? '', cfg.lps.ePrescription?.serviceRecherche || SERVICE_RECHERCHE_DEFAUT),
         pro: null,
       });
     }
@@ -70,7 +71,7 @@ export function patientRouter({ cfg, proxy }) {
       dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
       numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
       numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
-      recherche: req.session.rechercheON || rechercheParDefaut(pro(req), cfg.lps.ePrescription?.role ?? ''),
+      recherche: req.session.rechercheON || rechercheParDefaut(pro(req), cfg.lps.ePrescription?.role ?? '', cfg.lps.ePrescription?.serviceRecherche || SERVICE_RECHERCHE_DEFAUT),
       pro: pro(req),
     });
   });
@@ -141,6 +142,7 @@ export function patientRouter({ cfg, proxy }) {
         numeroAM: (b.numeroAM || '').trim(),
         specialite: (b.specialite || '').trim(),
         role: (b.role || '').trim(),
+        service: b.service || SERVICE_RECHERCHE_DEFAUT,
       };
       req.session.rechercheON = criteres;
       if (/^\d{9}$/.test(criteres.numeroAM)) req.session.numeroAM = criteres.numeroAM;
@@ -150,7 +152,7 @@ export function patientRouter({ cfg, proxy }) {
       }
       const route = cfg.proxy.routes.ePrescription || cfg.proxy.routes.insi;
       const xml = buildRechercherOrdonnances({ pro: pro(req), criteres, lps: { ...cfg.lps.insi, ...(cfg.lps.ePrescription || {}) }, role: criteres.role });
-      const r = await proxy.sendSoap(req.session.proxySessionId, route, xml, RECHERCHE_ACTION);
+      const r = await proxy.sendSoap(req.session.proxySessionId, route, xml, actionRecherche(criteres.service));
       const resultat = r.body.includes('Envelope') ? parseRechercherOrdonnances(r.body) : null;
       res.render('eprescription-recherche', { criteres, erreurs: [], resultat, erreur: resultat ? null : erreurProxy(r.status), echange: echange(xml, r) });
     } catch (e) {

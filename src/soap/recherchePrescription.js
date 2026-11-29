@@ -9,6 +9,37 @@ import { esc, isoNow, parseXml, extractEnvelope, find, asArray, text, soapFault 
  */
 export const RECHERCHE_ACTION = 'urn:servicerechercherordonnancenumerique:1.0.0:rechercherOrdonnanceNumerique';
 export const RECHERCHE_VERSION_NORME = '07.00';
+/**
+ * Services de recherche :
+ * - « ordonum » : rechercherOrdonnanceNumerique 1.0.0 comme l'exemple GIE de 2024 (sans version de norme,
+ *   spécialité ni rôle) ;
+ * - « ordonum07 » : le même service avec la norme 07.00, la spécialité et le rôle de SEL-SFG-027 (le
+ *   serveur de test exige alors un rôle dont il rejette toutes les valeurs essayées) ;
+ * - « eprescr » : rechercherEPrescription 1.2.1 du service d'accueil e-prescription (celui de
+ *   consulterEPrescription), sans version de norme, spécialité ni rôle, comme l'exemple officiel du GIE.
+ */
+export const SERVICES_RECHERCHE = {
+  ordonum: {
+    libelle: 'rechercherOrdonnanceNumerique 1.0.0 (comme l’exemple GIE)',
+    action: RECHERCHE_ACTION,
+    nsSe: 'urn:ir:se_rechordonum', ns: 'urn:ir:rechordonum', racine: 'SE_RECHORDONUM',
+    versionNorme: '', specialite: false,
+  },
+  ordonum07: {
+    libelle: 'rechercherOrdonnanceNumerique 1.0.0, norme 07.00 (spécialité et rôle)',
+    action: RECHERCHE_ACTION,
+    nsSe: 'urn:ir:se_rechordonum', ns: 'urn:ir:rechordonum', racine: 'SE_RECHORDONUM',
+    versionNorme: RECHERCHE_VERSION_NORME, specialite: true,
+  },
+  eprescr: {
+    libelle: 'rechercherEPrescription 1.2.1 (service d’accueil)',
+    action: 'urn:serviceaccueileprescription:1.2.1:rechercherEPrescription',
+    nsSe: 'urn:ir:se_recheprescr', ns: 'urn:ir:recheprescr', racine: 'SE_RECHEPRESCR',
+    versionNorme: '', specialite: false,
+  },
+};
+export const SERVICE_RECHERCHE_DEFAUT = 'eprescr';
+export const actionRecherche = (service) => (SERVICES_RECHERCHE[service] || SERVICES_RECHERCHE[SERVICE_RECHERCHE_DEFAUT]).action;
 /** Valeur du rôle (SEL-SFG-023, EF_EP405.05) : « Prescripteur », casse comprise. */
 export const ROLE_PRESCRIPTEUR = 'Prescripteur';
 export const TYPES_PRESCRIPTION = {
@@ -64,7 +95,8 @@ export function controlerCriteres(c) {
     }
   }
   if (!/^\d{9}$/.test(c.numeroAM || '')) erreurs.push('Numéro AM du prescripteur : 9 chiffres.');
-  if (!/^\d{2}$/.test(c.specialite || '')) erreurs.push('Code spécialité du prescripteur : 2 chiffres (ex. 01).');
+  if (c.specialite && !/^\d{2}$/.test(c.specialite)) erreurs.push('Code spécialité du prescripteur : 2 chiffres (ex. 01).');
+  if (c.service && !SERVICES_RECHERCHE[c.service]) erreurs.push('Service de recherche inconnu.');
   return erreurs;
 }
 
@@ -81,14 +113,15 @@ const el = (nom, valeur) => (valeur === undefined || valeur === null || valeur =
  *                            absente de l'exemple officiel : vide = balise non transmise.
  */
 export function buildRechercherOrdonnances({ pro, criteres: c, lps, role = '', now = new Date() }) {
+  const s = SERVICES_RECHERCHE[c.service] || SERVICES_RECHERCHE[SERVICE_RECHERCHE_DEFAUT];
   const t = isoNow(now);
   const [baliseDebut, baliseFin] = BALISES_PERIODE[c.periode] || [];
   const parNir = c.modePatient === 'nir';
   const parIns = c.modePatient === 'ins';
-  return `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:add="http://www.w3.org/2005/08/addressing" xmlns:urn1="urn:siram:lps:ctxlps" xmlns:oas="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd" xmlns:urn2="urn:ir:se_rechordonum" xmlns:urn3="urn:ir:rechordonum">
+  return `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:add="http://www.w3.org/2005/08/addressing" xmlns:urn1="urn:siram:lps:ctxlps" xmlns:oas="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd" xmlns:urn2="${s.nsSe}" xmlns:urn3="${s.ns}">
   <soap:Header>
     <add:MessageID>${crypto.randomUUID()}</add:MessageID>
-    <add:Action>${RECHERCHE_ACTION}</add:Action>
+    <add:Action>${s.action}</add:Action>
     <urn1:ContexteLPS Version="01_00">
       <urn1:Id>${crypto.randomUUID()}</urn1:Id>
       <urn1:Temps>${t}</urn1:Temps>
@@ -115,14 +148,14 @@ export function buildRechercherOrdonnances({ pro, criteres: c, lps, role = '', n
     </oas:Security>
   </soap:Header>
   <soap:Body>
-    <urn2:SE_RECHORDONUM>${el('Horodatage', t)}${el('VersionNorme', RECHERCHE_VERSION_NORME)}${el('TypePrescription', c.type)}${el('SousType', c.sousType)}${baliseDebut ? el(baliseDebut, c.debut) + el(baliseFin, c.fin) : ''}${parNir ? el('NumNIROD', c.nirOD) + el('NumNIR', c.nir) + el('DateNai', c.dateNai) + el('Rang', c.rang) : ''}${parIns ? el('MatriculeINS', c.matriculeINS) + el('DateNaiINS', c.dateNaiINS) : ''}
+    <urn2:${s.racine}>${el('Horodatage', t)}${el('VersionNorme', s.versionNorme)}${el('TypePrescription', c.type)}${el('SousType', c.sousType)}${baliseDebut ? el(baliseDebut, c.debut) + el(baliseFin, c.fin) : ''}${parNir ? el('NumNIROD', c.nirOD) + el('NumNIR', c.nir) + el('DateNai', c.dateNai) + el('Rang', c.rang) : ''}${parIns ? el('MatriculeINS', c.matriculeINS) + el('DateNaiINS', c.dateNaiINS) : ''}
       <urn3:PRESCRIPTEUR>
         <urn3:Identifiant R="AM">${esc(c.numeroAM)}</urn3:Identifiant>
-        <urn3:IdentifiantRPPS>${esc(rpps(pro.nationalId))}</urn3:IdentifiantRPPS>
-        <urn3:Specialite>${esc(c.specialite)}</urn3:Specialite>${role ? `
+        <urn3:IdentifiantRPPS>${esc(rpps(pro.nationalId))}</urn3:IdentifiantRPPS>${s.specialite && c.specialite ? `
+        <urn3:Specialite>${esc(c.specialite)}</urn3:Specialite>` : ''}${role ? `
         <urn3:Role>${esc(role)}</urn3:Role>` : ''}
       </urn3:PRESCRIPTEUR>
-    </urn2:SE_RECHORDONUM>
+    </urn2:${s.racine}>
   </soap:Body>
 </soap:Envelope>`;
 }
@@ -134,12 +167,12 @@ export function parseRechercherOrdonnances(body) {
   const doc = parseXml(envelope);
   const fault = soapFault(doc);
   if (fault) return { fault };
-  const rep = find(doc, 'SE_ARRECHORDONUM') || {};
+  const rep = find(doc, 'SE_ARRECHORDONUM') || find(doc, 'SE_ARRECHEPRESCR') || {};
   const champ = (n, k) => (n && typeof n === 'object' ? text(n[k]) : '');
   return {
     horodatage: champ(rep, 'Horodatage'),
     erreurs: asArray(rep.ERREUR).map((e) => ({ code: champ(e, 'Code'), severite: champ(e, 'Severite'), libelle: champ(e, 'Libelle') })),
-    prescriptions: asArray(rep.ARRECHORDONUM).map((a) => {
+    prescriptions: asArray(rep.ARRECHORDONUM || rep.ARRECHEPRESCR).map((a) => {
       const pr = a.PRESCRIPTION || {};
       const pa = a.PATIENT || {};
       return {
