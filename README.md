@@ -6,7 +6,7 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 2. il vérifie l'identité d'un patient sur **INSi** (DESIR, `rechercherInsAvecTraitsIdentite`) ;
 3. il teste l'existence du **DMP** du patient à partir de son INS (TD0.2), et consulte une
    **ordonnance numérique** par son numéro (API PSC e-prescription, via DESIR), avec son QR code
-   reconstitué, et recherche les ordonnances d'un patient (`rechercherEPrescription` 1.2.1).
+   reconstitué, et recherche les ordonnances d'un patient (`rechercherOrdonnanceNumerique` 1.0.0, norme 07.00).
 
 4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa MIE FIDO** dans l'appli, puis sur
    le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée au compte par le RPPS.
@@ -92,21 +92,30 @@ cookies et joue le rôle d'un poste.
   renvoient vers la consultation. Le champ « Service » du formulaire choisit l'opération (défaut :
   `lps.ePrescription.serviceRecherche`) :
 
-  | Service | Requête | Serveur de test |
+  | Service | Requête | Serveur de test (authentification PSC) |
   |---|---|---|
-  | `eprescr` (**défaut**) : `rechercherEPrescription` 1.2.1 du service d'accueil (comme `consulterEPrescription`) | `SE_RECHEPRESCR`, sans version de norme, spécialité ni rôle (exemple officiel GIE) | **fonctionne** : ER-AM06-03 « Aucun résultat » ou liste |
-  | `ordonum` : `rechercherOrdonnanceNumerique` 1.0.0 comme l'exemple GIE 2024 | `SE_RECHORDONUM`, sans version de norme, spécialité ni rôle | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
-  | `ordonum07` : le même service, norme 07.00 (SEL-MP-031, SEL-SFG-027) | avec spécialité et `PRESCRIPTEUR/Role` | sans rôle : ER-AMQZRE-36 ; `Prescripteur` (valeur de RG_EP750), `PRESCRIPTEUR`, `P`, `T` : ER-AMQZRE-54 « la donnée <valeur> n'est pas conforme au format attendu » |
+  | `ordonum07` (**défaut**) : `rechercherOrdonnanceNumerique` 1.0.0, conforme à ORDONUM-MP-001 v01.00.00 | `SE_RECHORDONUM`, norme `07.00`, `PRESCRIPTEUR` : AM, RPPS, `Specialite`, `Role` = « Prescripteur » ; assertion avec `gipProfessionCode` | **fonctionne** : ER-AM06RE-03 « Aucun résultat » ou liste |
+  | `eprescr` : `rechercherEPrescription` 1.2.1 du service d'accueil (comme `consulterEPrescription`) | `SE_RECHEPRESCR`, sans version de norme, spécialité ni rôle (exemple officiel GIE) | **fonctionne** : ER-AM06-03 « Aucun résultat » ou liste |
+  | `ordonum` : `rechercherOrdonnanceNumerique` 1.0.0 comme l'exemple GIE 2024 (assertion CPS) | `SE_RECHORDONUM`, sans version de norme, spécialité ni rôle | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
 
-  Pour le service 1.0.0, le XSD déclare `Role` en `xsd:string` sans liste de valeurs. ER-AMQZRE-36 persiste
-  aussi avec le numéro AM du médecin connecté et une assertion complétée (`gipProfessionCode` de SEL-DT-023,
-  puis `codeSpecialiteAMO`, `secteurActivite`, `codeModeExercice`) : la valeur du rôle et la cause de
-  ER-AMQZRE-36 sont demandées au GIE SESAM-Vitale / CNAM. Le rôle se saisit dans le
-  formulaire (champ « Rôle », vide = balise non transmise) ou par défaut avec `lps.ePrescription.role`.
+  **Avec Pro Santé Connect, le service 1.0.0 exige à la fois** le rôle « Prescripteur » (avec la norme 07.00
+  et la spécialité, RG_EP750) **et** l'attribut `gipProfessionCode` dans l'assertion (SEL-DT-023,
+  ORDONUM-MP-001 § 10.2) : la carte CPS fournit la profession par son certificat, l'assertion PSC non signée
+  doit la porter. Essais qui ont mené à ce résultat :
+
+  | Rôle | `gipProfessionCode` | Réponse |
+  |---|---|---|
+  | absent | absent ou présent | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
+  | `Prescripteur`, `PRESCRIPTEUR`, `P`, `T` | absent | ER-AMQZRE-54 « la donnée <valeur> n'est pas conforme au format attendu » |
+  | `Prescripteur` | présent (`10`) | **ER-AM06RE-03 « Aucun résultat »** : requête acceptée |
+
+  Le rôle (prérempli à « Prescripteur », `lps.ePrescription.role`) et la case « gipProfessionCode » (cochée
+  par défaut) restent modifiables dans le formulaire.
 - **Assertion PS (Pro Santé Connect)** de la recherche, selon le cadre d'interopérabilité TLSi AMO 1.2.3 :
   assertion non signée, `NameID NameQualifier="PSC"`, attributs `identifiantFacturation` (identique à l'AM
-  du bloc prescripteur, SEL-MP-031), `codeSpecialiteAMO`, `secteurActivite` et `codeModeExercice` (mode
-  d'exercice de l'activité choisie, obligatoire quand la userinfo contient plusieurs activités). Pas de
+  du bloc prescripteur, SEL-MP-031), `codeSpecialiteAMO`, `secteurActivite`, `codeModeExercice` (mode
+  d'exercice de l'activité choisie, obligatoire quand la userinfo contient plusieurs activités) et
+  `gipProfessionCode` (code profession de la userinfo, obligatoire avec PSC). Pas de
   `ContexteBAM` (non utilisé par ce service). Le numéro AM est prérempli par `professionnels.<id>.identifiantFacturation`.
 - **Numéro AM et droits** : le serveur déduit la profession du numéro AM (`identifiantFacturation`) ;
   avec l'AM d'un pharmacien (002044576 dans le jeu de test), la recherche renvoie ER-AMQZ-55 « Vous n'êtes

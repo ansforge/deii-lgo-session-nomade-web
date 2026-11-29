@@ -107,13 +107,14 @@
     <label>Votre numéro AM<input name="numeroAM" required pattern="[0-9]{9}" inputmode="numeric" placeholder="002044576" value="<%= numeroAM %>" autocomplete="off"></label>
     <label>Service
       <select name="service">
-        <% [['eprescr', "rechercherEPrescription 1.2.1 (service d’accueil)"], ['ordonum', "rechercherOrdonnanceNumerique 1.0.0 (comme l’exemple GIE)"], ['ordonum07', 'rechercherOrdonnanceNumerique 1.0.0, norme 07.00 (spécialité et rôle)']].forEach(function (o) { %>
-        <option value="<%= o[0] %>" <%= (rc.service || 'eprescr') === o[0] ? 'selected' : '' %>><%= o[1] %></option>
+        <% [['ordonum07', 'rechercherOrdonnanceNumerique 1.0.0, norme 07.00 (spécialité et rôle)'], ['eprescr', "rechercherEPrescription 1.2.1 (service d’accueil)"], ['ordonum', "rechercherOrdonnanceNumerique 1.0.0 (comme l’exemple GIE)"]].forEach(function (o) { %>
+        <option value="<%= o[0] %>" <%= (rc.service || 'ordonum07') === o[0] ? 'selected' : '' %>><%= o[1] %></option>
         <% }) %>
       </select>
     </label>
     <label>Votre code spécialité (norme 07.00)<input name="specialite" pattern="[0-9]{2}" placeholder="01" value="<%= rc.specialite %>" autocomplete="off"></label>
-    <label>Rôle (balise Role, test)<input name="role" list="roles-on" placeholder="vide : non transmis" value="<%= rc.role || '' %>" autocomplete="off"></label>
+    <label>Rôle (« Prescripteur » ; vide : non transmis)<input name="role" list="roles-on" placeholder="vide : non transmis" value="<%= rc.role || '' %>" autocomplete="off"></label>
+    <label class="case"><input type="checkbox" name="gipProfessionCode" <%= rc.gipProfessionCode ? 'checked' : '' %>> Ajouter gipProfessionCode à l'assertion (obligatoire avec PSC, ORDONUM-MP-001 § 10.2 ; requis avec le rôle)</label>
     <datalist id="roles-on"><option value="Prescripteur"><option value="PRESCRIPTEUR"><option value="P"></datalist>
     <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Rechercher</button></div>
   </form>

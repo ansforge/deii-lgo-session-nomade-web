@@ -13,8 +13,9 @@ export const RECHERCHE_VERSION_NORME = '07.00';
  * Services de recherche :
  * - « ordonum » : rechercherOrdonnanceNumerique 1.0.0 comme l'exemple GIE de 2024 (sans version de norme,
  *   spécialité ni rôle) ;
- * - « ordonum07 » : le même service avec la norme 07.00, la spécialité et le rôle de SEL-SFG-027 (le
- *   serveur de test exige alors un rôle dont il rejette toutes les valeurs essayées) ;
+ * - « ordonum07 » (défaut) : le même service conforme à ORDONUM-MP-001 v01.00.00 : norme 07.00, spécialité,
+ *   rôle « Prescripteur » ; avec PSC, l'assertion doit aussi porter gipProfessionCode (sinon ER-AMQZRE-54
+ *   sur le rôle ; sans rôle, ER-AMQZRE-36) ;
  * - « eprescr » : rechercherEPrescription 1.2.1 du service d'accueil e-prescription (celui de
  *   consulterEPrescription), sans version de norme, spécialité ni rôle, comme l'exemple officiel du GIE.
  */
@@ -38,7 +39,7 @@ export const SERVICES_RECHERCHE = {
     versionNorme: '', specialite: false,
   },
 };
-export const SERVICE_RECHERCHE_DEFAUT = 'eprescr';
+export const SERVICE_RECHERCHE_DEFAUT = 'ordonum07';
 export const actionRecherche = (service) => (SERVICES_RECHERCHE[service] || SERVICES_RECHERCHE[SERVICE_RECHERCHE_DEFAUT]).action;
 /** Valeur du rôle (SEL-SFG-023, EF_EP405.05) : « Prescripteur », casse comprise. */
 export const ROLE_PRESCRIPTEUR = 'Prescripteur';
@@ -111,8 +112,9 @@ const el = (nom, valeur) => (valeur === undefined || valeur === null || valeur =
 /**
  * Requête rechercherOrdonnanceNumerique (balises dans l'ordre de la séquence XSD).
  * @param {object} p.pro      contexte professionnel : nationalId, codeSpecialiteAMO, secteurActivite. L'attribut
- *                            gipProfessionCode de SEL-DT-023 n'est pas transmis (retiré à la demande, sans effet
- *                            constaté sur ER-AMQZRE-36).
+ *                            gipProfessionCode (code profession de la userinfo) n'est ajouté que si
+ *                            criteres.gipProfessionCode est vrai : obligatoire avec PSC selon SEL-DT-023 et
+ *                            ORDONUM-MP-001 § 10.2, mais sans effet constaté seul sur ER-AMQZRE-36.
  * @param {object} p.criteres critères contrôlés par controlerCriteres
  * @param {object} p.lps      contexte LPS (cfg.lps.insi)
  * @param {string} [p.role]   rôle du prescripteur. SEL-SFG-027 (RG_EP750) indique « Prescripteur », mais le serveur
@@ -150,7 +152,7 @@ export function buildRechercherOrdonnances({ pro, criteres: c, lps, role = '', n
         <saml2:AttributeStatement>
           <saml2:Attribute Name="identifiantFacturation">
             <saml2:AttributeValue xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="xs:string">${esc(c.numeroAM)}</saml2:AttributeValue>
-          </saml2:Attribute>${attribut('codeSpecialiteAMO', c.specialite || pro.codeSpecialiteAMO)}${attribut('secteurActivite', pro.secteurActivite)}${attribut('codeModeExercice', pro.codeModeExercice)}
+          </saml2:Attribute>${attribut('codeSpecialiteAMO', c.specialite || pro.codeSpecialiteAMO)}${attribut('secteurActivite', pro.secteurActivite)}${attribut('codeModeExercice', pro.codeModeExercice)}${c.gipProfessionCode ? attribut('gipProfessionCode', pro.profession?.code) : ''}
         </saml2:AttributeStatement>
       </saml2:Assertion>
     </oas:Security>

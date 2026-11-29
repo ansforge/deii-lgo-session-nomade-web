@@ -42,7 +42,7 @@ test('recherche : par INS et par période d’exécution ; rôle configurable', 
   assert.equal(corps.NumNIROD, undefined, 'critères patient exclusifs');
 });
 
-test('recherche : service rechercherEPrescription 1.2.1 (par défaut), comme l’exemple officiel', () => {
+test('recherche : service rechercherEPrescription 1.2.1, comme l’exemple officiel', () => {
   const c = { ...parNir, service: 'eprescr', numeroAM: '001095272' };
   const xml = buildRechercherOrdonnances({ pro, criteres: c, lps });
   const doc = parseXml(xml);
@@ -64,7 +64,7 @@ test('recherche : service 1.0.0 comme l’exemple GIE 2024 (sans norme, spécial
   const c = { ...parNir, service: 'ordonum', numeroAM: '001072164' };
   const doc = parseXml(buildRechercherOrdonnances({ pro, criteres: c, lps, role: '' }));
   assert.equal(text(find(doc, 'Action')), RECHERCHE_ACTION);
-  assert.equal(actionRecherche(undefined), actionRecherche('eprescr'), 'service par défaut : 1.2.1');
+  assert.equal(actionRecherche(undefined), RECHERCHE_ACTION, 'service par défaut : 1.0.0 norme 07.00');
   const corps = find(doc, 'SE_RECHORDONUM');
   assert.deepEqual(Object.keys(corps).filter((k) => !k.startsWith('@')),
     ['Horodatage', 'TypePrescription', 'DatePrescriptionDebut', 'DatePrescriptionFin', 'NumNIROD', 'DateNai', 'Rang', 'PRESCRIPTEUR']);
@@ -77,7 +77,9 @@ test('recherche : assertion PSC (attributs du cadre TLSi AMO), sans ContexteBAM'
   assert.deepEqual(attrs.map((a) => [a['@Name'], text(a.AttributeValue)]),
     [['identifiantFacturation', '002044576'], ['codeSpecialiteAMO', '01'], ['secteurActivite', 'SA07'], ['codeModeExercice', 'L']]);
   assert.equal(find(parseXml(xml), 'ContexteBAM'), undefined, 'pas de ContexteBAM (SEL-MP-031)');
-  assert.doesNotMatch(xml, /gipProfessionCode/, 'gipProfessionCode non transmis');
+  assert.doesNotMatch(xml, /gipProfessionCode/, 'gipProfessionCode non transmis par défaut');
+  const avec = buildRechercherOrdonnances({ pro: { ...pro, profession: { code: '10' } }, criteres: { ...parNir, gipProfessionCode: true }, lps });
+  assert.match(avec, /Name="gipProfessionCode">\s*<saml2:AttributeValue[^>]*>10</, 'case cochée');
 });
 
 test('recherche : contrôle des critères (RG_EP730 à RG_EP750)', () => {
