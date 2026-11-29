@@ -101,5 +101,31 @@
     <% } %>
   <% } %>
 </section>
+<% if (typeof qr !== 'undefined' && qr) { %>
+<section class="carte">
+  <h2>Code 2D (QR code) de l'ordonnance</h2>
+  <% if (qr.manque) { %>
+    <p class="alerte">QR code non reconstituable : il manque <%= qr.manque.join(', ') %>.</p>
+  <% } else if (qr.erreur) { %>
+    <p class="alerte"><%= qr.erreur %></p>
+  <% } else { %>
+    <div class="code2d">
+      <div class="code2d-image"><%- qr.svg %></div>
+      <div>
+        <p class="meta">QR code <strong>reconstitué</strong> à partir des données de l'Assurance Maladie, au format du standard
+          (SEL-SFG-026, annexes 2 et 4) : ce n'est pas une copie du code imprimé par le prescripteur.</p>
+        <table class="fiche">
+          <tr><th colspan="2">Caractéristiques</th></tr>
+          <tr><td>Standard du code 2D</td><td>version 2</td></tr>
+          <tr><td>QR code</td><td>version <%= qr.version %> (<%= qr.modules %> × <%= qr.modules %> modules, 13 au plus), correction M, mode binaire</td></tr>
+          <tr><td>Contenu</td><td><%= [...qr.json].length %> caractères (331 au plus), JSON compact UTF-8</td></tr>
+        </table>
+        <p class="meta">Contenu encodé :</p>
+        <pre class="xml"><%= qr.json %></pre>
+      </div>
+    </div>
+  <% } %>
+</section>
+<% } %>
 <%- include('partials/echange') %>
 <%- include('partials/footer') %>

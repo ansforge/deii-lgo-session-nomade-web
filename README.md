@@ -5,7 +5,8 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 1. le professionnel s'authentifie via **Pro Santé Connect** par le **proxy EDC PSC** (flux Authorization Code) ;
 2. il vérifie l'identité d'un patient sur **INSi** (DESIR, `rechercherInsAvecTraitsIdentite`) ;
 3. il teste l'existence du **DMP** du patient à partir de son INS (TD0.2), et consulte une
-   **ordonnance numérique** par son numéro (API PSC e-prescription, via DESIR).
+   **ordonnance numérique** par son numéro (API PSC e-prescription, via DESIR), avec son QR code
+   reconstitué, et recherche les ordonnances d'un patient (recherche bloquée côté serveur de test, voir plus bas).
 
 4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa MIE FIDO** dans l'appli, puis sur
    le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée au compte par le RPPS.
@@ -78,7 +79,29 @@ cookies et joue le rôle d'un poste.
 - Réponse `SE_ARCONSEPRESCR` présentée de façon structurée : prescription, lignes prescrites
   (médicament, dispositif médical…), prescripteur, patient (complété par les délivrances : nom, NIR,
   régime), délivrances de la plus récente à la plus ancienne (celles faites avec votre numéro AM sont
-  surlignées), détail aplati, requête et réponse brutes. La réponse ne contient pas de QR code.
+  surlignées), détail aplati, requête et réponse brutes.
+- **QR code reconstitué** : la réponse ne contient pas le QR code ; l'appli le reconstitue au format du
+  code 2D (SEL-SFG-024, SEL-SFG-026 annexes 2 et 4) : JSON compact
+  `{"S":{"V":2},"D":{"ID","P":{"N","P","D"},"M":{"RPPS","AM"}}}`, QR ISO/IEC 18004, correction M, mode
+  binaire UTF-8, version ≤ 13 (bibliothèque `qrcode`, `src/soap/code2d.js`). Le nom du patient n'étant
+  connu qu'après une délivrance, le QR code n'est pas reconstituable pour une ordonnance non exécutée.
+  Test de relecture par `jsqr`.
+- **Recherche des ordonnances** (`POST /eprescription/recherche`, `src/soap/recherchePrescription.js`) :
+  service `rechercherOrdonnanceNumerique` 1.0.0 (`SE_RECHORDONUM`, norme 07.00, SEL-MP-031, SEL-SFG-027) ;
+  critères : type et sous-type, patient (NIR de l'ouvrant droit + date de naissance + rang, **ou**
+  matricule INS), une période de 60 jours au plus, numéro AM et code spécialité du prescripteur. Les
+  résultats (30 au plus) renvoient vers la consultation.
+- **Recherche bloquée : valeur de `PRESCRIPTEUR/Role` inconnue.** Le serveur de test rejette toutes les
+  valeurs essayées, dont celle de la spécification :
+
+  | `Role` | Réponse |
+  |---|---|
+  | absent | ER-AMQZRE-36 « Les critères de recherche sont incomplets » |
+  | `Prescripteur` (SEL-SFG-027, RG_EP750), `PRESCRIPTEUR`, `P`, `T` | ER-AMQZRE-54 « la donnée <valeur> n'est pas conforme au format attendu » |
+
+  Le XSD déclare `Role` en `xsd:string` sans liste de valeurs et aucun exemple officiel ne le renseigne :
+  la valeur est demandée au GIE SESAM-Vitale / CNAM. En attendant, elle se saisit dans le formulaire
+  (champ « Rôle », vide = balise non transmise) ou se fixe par défaut avec `lps.ePrescription.role`.
 - Désactivée en accès hors PSC ; non proposée dans le client lourd.
 
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)
@@ -155,6 +178,8 @@ appli ──► proxy POST /send/dmp/patients  (SOAP DMP TD0.2)
 | `src/soap/insi.js` | requête et réponse INSi |
 | `src/soap/dmp.js` | assertion VIHF, requête et réponse DMP TD0.2 |
 | `src/soap/eprescription.js` | requête et lecture de la réponse ordonnance numérique |
+| `src/soap/code2d.js` | reconstitution du QR code (code 2D) de l'ordonnance |
+| `src/soap/recherchePrescription.js` | requête et lecture de la recherche d'ordonnances |
 | `config/config.example.yml` | modèle de configuration |
 
 ## Authentification de l'appli auprès du proxy

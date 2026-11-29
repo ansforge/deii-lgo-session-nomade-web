@@ -92,6 +92,11 @@ lps:
     nom: LPS GIE SV
     # Issuer de l'assertion SAML INSi
     samlIssuer: 1.2.250.1.241.1.1.356
+  # Ordonnance numérique (facultatif) : contexte LPS d'INSi par défaut. role : valeur par défaut de la balise
+  # Role de la recherche (facultative dans le XSD ; vide = non transmise). SEL-SFG-027 indique « Prescripteur »
+  # mais le serveur de test la rejette (ER-AMQZ-54). Modifiable aussi dans le formulaire de recherche.
+  # ePrescription:
+  #   role: ''
   dmp:
     lpsId: 01.01.01.01
     nom: LPS_ANS

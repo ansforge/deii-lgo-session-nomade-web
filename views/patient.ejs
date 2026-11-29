@@ -62,5 +62,53 @@
     </label>
     <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Consulter la prescription</button></div>
   </form>
+
+  <h3>Rechercher des prescriptions (prescripteur)</h3>
+  <p class="meta">Service de recherche de l'Assurance Maladie, réservé aux prescripteurs : 30 prescriptions au plus.
+    Un critère patient est obligatoire ; une seule période, de 60 jours au plus.</p>
+  <% const rc = recherche; %>
+  <form method="post" action="/patient/eprescription/recherche" class="grille">
+    <label>Type de prescription
+      <select name="type">
+        <% [['PRODUITS_SANTE','Médicaments et dispositifs médicaux'],['BIO','Biologie médicale'],['KINE','Kinésithérapie'],['INFIRMIER','Actes infirmiers'],['PEDICURE','Pédicurie'],['ORTHOPHONISTE','Orthophonie'],['ORTHOPTISTE','Orthoptie']].forEach(function (t) { %>
+          <option value="<%= t[0] %>" <%= rc.type === t[0] ? 'selected' : '' %>><%= t[1] %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label>Sous-type (facultatif)
+      <select name="sousType">
+        <% [['','Normale'],['BZN','Bizone'],['MEX',"Médicaments d'exception"],['OSC','Ordonnance sécurisée']].forEach(function (t) { %>
+          <option value="<%= t[0] %>" <%= rc.sousType === t[0] ? 'selected' : '' %>><%= t[1] %></option>
+        <% }) %>
+      </select>
+    </label>
+    <fieldset class="critere-patient">
+      <legend>Patient</legend>
+      <label class="choix"><input type="radio" name="modePatient" value="nir" <%= rc.modePatient !== 'ins' ? 'checked' : '' %>> NIR de l'ouvrant droit</label>
+      <label class="choix"><input type="radio" name="modePatient" value="ins" <%= rc.modePatient === 'ins' ? 'checked' : '' %>> Matricule INS</label>
+      <div class="grille">
+        <label>NIR de l'ouvrant droit (13, sans clé)<input name="nirOD" pattern="[0-9ABab]{13}" placeholder="1760163220758" value="<%= rc.nirOD %>" autocomplete="off"></label>
+        <label>Date de naissance<input name="dateNai" pattern="\d{4}-\d{2}-\d{2}" placeholder="1976-01-01" value="<%= rc.dateNai %>" autocomplete="off"></label>
+        <label>Rang<input name="rang" pattern="[1-9]" value="<%= rc.rang %>" autocomplete="off"></label>
+        <label>NIR du bénéficiaire (facultatif)<input name="nir" pattern="[0-9ABab]{13}" value="<%= rc.nir %>" autocomplete="off"></label>
+        <label>Matricule INS (15)<input name="matriculeINS" pattern="[0-9ABab]{15}" value="<%= rc.matriculeINS %>" autocomplete="off"></label>
+        <label>Date de naissance INS (facultatif)<input name="dateNaiINS" pattern="\d{4}-\d{2}-\d{2}" value="<%= rc.dateNaiINS %>" autocomplete="off"></label>
+      </div>
+    </fieldset>
+    <label>Période
+      <select name="periode">
+        <% [['prescription','Date de prescription'],['execution',"Date d'exécution"],['modification','Date de modification'],['','Aucune']].forEach(function (t) { %>
+          <option value="<%= t[0] %>" <%= rc.periode === t[0] ? 'selected' : '' %>><%= t[1] %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label>Du<input type="date" name="debut" value="<%= rc.debut %>"></label>
+    <label>Au (exclu)<input type="date" name="fin" value="<%= rc.fin %>"></label>
+    <label>Votre numéro AM<input name="numeroAM" required pattern="[0-9]{9}" inputmode="numeric" placeholder="002044576" value="<%= numeroAM %>" autocomplete="off"></label>
+    <label>Votre code spécialité<input name="specialite" required pattern="[0-9]{2}" placeholder="01" value="<%= rc.specialite %>" autocomplete="off"></label>
+    <label>Rôle (balise Role, test)<input name="role" list="roles-on" placeholder="vide : non transmis" value="<%= rc.role || '' %>" autocomplete="off"></label>
+    <datalist id="roles-on"><option value="Prescripteur"><option value="PRESCRIPTEUR"><option value="P"></datalist>
+    <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Rechercher</button></div>
+  </form>
 </section>
 <%- include('partials/footer') %>

@@ -8,6 +8,21 @@ import { extractEnvelope, prettyXml } from '../soap/xml.js';
 import { buildTd03, parseTd03, td03Parametres, buildTd31, parseTd31, TD31_ACTION, dateParDefaut } from '../soap/dmpConsultation.js';
 import { buildTd32, parseTd32, TD32_ACTION, lireCda, sectionsVsm, syntheseParcours } from '../soap/dmpDocument.js';
 import { buildConsulterEPrescription, parseConsulterEPrescription, EPRESCRIPTION_ACTION, numeroPrescriptionValide, numeroAMValide } from '../soap/eprescription.js';
+import { code2D } from '../soap/code2d.js';
+import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, RECHERCHE_ACTION } from '../soap/recherchePrescription.js';
+
+/** Critères de recherche proposés par défaut : type produits de santé, période de prescription des 30 derniers jours. */
+function rechercheParDefaut(pro, role = '') {
+  const jour = (d) => d.toISOString().slice(0, 10);
+  const auj = new Date();
+  return {
+    type: 'PRODUITS_SANTE', sousType: '', modePatient: 'nir', nirOD: '', nir: '', dateNai: '', rang: '1',
+    matriculeINS: '', dateNaiINS: '', periode: 'prescription',
+    debut: jour(new Date(auj.getTime() - 30 * 86400000)), fin: jour(new Date(auj.getTime() + 86400000)), // jour X : fin = X + 1
+    specialite: pro?.codeSpecialiteAMO || '',
+    role, // vide : balise Role non transmise
+  };
+}
 
 /** Échange SOAP présenté à l'écran : requête, réponse brute, statut. */
 function echange(requete, reponse) {
@@ -40,6 +55,7 @@ export function patientRouter({ cfg, proxy }) {
         dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
         numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
         numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
+        recherche: req.session.rechercheON || rechercheParDefaut(null, cfg.lps.ePrescription?.role ?? ''),
         pro: null,
       });
     }
@@ -54,6 +70,7 @@ export function patientRouter({ cfg, proxy }) {
       dmpDefaut: { ins: cfg.patientParDefaut.ins || '', oid: cfg.patientParDefaut.oid || '' },
       numeroPrescription: req.session.dernierePrescription || cfg.patientParDefaut.numeroPrescription || '',
       numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
+      recherche: req.session.rechercheON || rechercheParDefaut(pro(req), cfg.lps.ePrescription?.role ?? ''),
       pro: pro(req),
     });
   });
@@ -93,10 +110,49 @@ export function patientRouter({ cfg, proxy }) {
       req.session.dernierePrescription = numero;
       req.session.numeroAM = numeroAM;
       const route = cfg.proxy.routes.ePrescription || cfg.proxy.routes.insi; // même point d'accès DESIR qu'INSi
-      const xml = buildConsulterEPrescription({ pro: { ...pro(req), identifiantFacturation: numeroAM }, numero, lps: cfg.lps.ePrescription || cfg.lps.insi });
+      const xml = buildConsulterEPrescription({ pro: { ...pro(req), identifiantFacturation: numeroAM }, numero, lps: { ...cfg.lps.insi, ...(cfg.lps.ePrescription || {}) } });
       const r = await proxy.sendSoap(req.session.proxySessionId, route, xml, EPRESCRIPTION_ACTION);
       const resultat = r.body.includes('Envelope') ? parseConsulterEPrescription(r.body) : null;
-      res.render('eprescription', { numero, numeroAM, resultat, erreur: resultat ? null : erreurProxy(r.status), echange: echange(xml, r) });
+      // Code 2D (QR code) reconstitué à partir des données consultées (SEL-SFG-026, annexes 2 et 4)
+      const qr = resultat && resultat.prescription ? await code2D(resultat) : null;
+      res.render('eprescription', { numero, numeroAM, resultat, qr, erreur: resultat ? null : erreurProxy(r.status), echange: echange(xml, r) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Ordonnance numérique : recherche des prescriptions (WS_EP2, rôle prescripteur)
+  router.post('/eprescription/recherche', async (req, res, next) => {
+    try {
+      const b = req.body;
+      const criteres = {
+        type: b.type,
+        sousType: b.sousType || '',
+        modePatient: b.modePatient,
+        nirOD: (b.nirOD || '').trim().toUpperCase(),
+        nir: (b.nir || '').trim().toUpperCase(),
+        dateNai: (b.dateNai || '').trim(),
+        rang: (b.rang || '').trim(),
+        matriculeINS: (b.matriculeINS || '').trim().toUpperCase(),
+        dateNaiINS: (b.dateNaiINS || '').trim(),
+        periode: b.periode || '',
+        debut: b.debut || '',
+        fin: b.fin || '',
+        numeroAM: (b.numeroAM || '').trim(),
+        specialite: (b.specialite || '').trim(),
+        role: (b.role || '').trim(),
+      };
+      req.session.rechercheON = criteres;
+      if (/^\d{9}$/.test(criteres.numeroAM)) req.session.numeroAM = criteres.numeroAM;
+      const erreurs = controlerCriteres(criteres);
+      if (erreurs.length) {
+        return res.status(400).render('eprescription-recherche', { criteres, erreurs, resultat: null, erreur: null, echange: null });
+      }
+      const route = cfg.proxy.routes.ePrescription || cfg.proxy.routes.insi;
+      const xml = buildRechercherOrdonnances({ pro: pro(req), criteres, lps: { ...cfg.lps.insi, ...(cfg.lps.ePrescription || {}) }, role: criteres.role });
+      const r = await proxy.sendSoap(req.session.proxySessionId, route, xml, RECHERCHE_ACTION);
+      const resultat = r.body.includes('Envelope') ? parseRechercherOrdonnances(r.body) : null;
+      res.render('eprescription-recherche', { criteres, erreurs: [], resultat, erreur: resultat ? null : erreurProxy(r.status), echange: echange(xml, r) });
     } catch (e) {
       next(e);
     }

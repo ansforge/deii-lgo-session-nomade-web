@@ -165,3 +165,10 @@ table.lignes-presc th:nth-child(2) { width: 13%; }
 table.lignes-presc th:nth-child(3) { width: 26%; }
 table.lignes-presc th:nth-child(5) { width: 27%; }
 table.valeurs td code { white-space: nowrap; }
+
+/* Ordonnance numérique : code 2D et recherche */
+.code2d { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+.code2d-image svg { width: 220px; height: 220px; display: block; border: 1px solid var(--bord); background: #fff; }
+.code2d pre.xml { white-space: pre-wrap; word-break: break-all; }
+fieldset.critere-patient { grid-column: 1 / -1; border: 1px solid var(--bord); border-radius: 4px; padding: 8px 12px; }
+fieldset.critere-patient label.choix { display: inline-block; margin-right: 18px; }

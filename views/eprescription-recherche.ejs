@@ -1,0 +1,58 @@
+<%- include('partials/header', { titrePage: 'Recherche d’ordonnances numériques' }) %>
+<%
+  const types = { PRODUITS_SANTE: 'Produits de santé', BIO: 'Biologie', KINE: 'Kinésithérapie', INFIRMIER: 'Actes infirmiers', PEDICURE: 'Pédicurie', ORTHOPHONISTE: 'Orthophonie', ORTHOPTISTE: 'Orthoptie' };
+  const sousTypes = { BZN: 'Bizone', MEX: "Médicaments d'exception", OSC: 'Ordonnance sécurisée' };
+  const periodes = { prescription: 'prescription', execution: 'exécution', modification: 'modification' };
+  const jour = function (iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (iso || '—'); };
+%>
+<section class="carte">
+  <h1>Recherche d'ordonnances numériques</h1>
+  <p class="meta">
+    <%= types[criteres.type] || criteres.type %><%= criteres.sousType ? ' · ' + (sousTypes[criteres.sousType] || criteres.sousType) : '' %>
+    · patient <%= criteres.modePatient === 'ins' ? 'INS ' + criteres.matriculeINS : 'NIR OD ' + criteres.nirOD + ', né(e) le ' + jour(criteres.dateNai) + ', rang ' + criteres.rang %>
+    <%= criteres.periode ? '· ' + periodes[criteres.periode] + ' du ' + jour(criteres.debut) + ' au ' + jour(criteres.fin) + ' (exclu)' : '' %>
+    · AM <%= criteres.numeroAM %> — <a href="/patient">modifier</a>
+  </p>
+
+  <% if (erreurs.length) { %>
+    <div class="alerte"><strong>Critères à corriger</strong><ul><% erreurs.forEach(function (e) { %><li><%= e %></li><% }) %></ul></div>
+  <% } else if (erreur) { %>
+    <p class="alerte"><%= erreur %></p>
+  <% } else if (resultat && resultat.fault) { %>
+    <div class="alerte">
+      <strong>SOAP Fault</strong> <%= resultat.fault.code %> <%= resultat.fault.subcode %><br>
+      <%= resultat.fault.reason %>
+      <% if (resultat.fault.detail) { %><pre><%= resultat.fault.detail %></pre><% } %>
+    </div>
+  <% } else if (resultat && resultat.erreur) { %>
+    <p class="alerte"><%= resultat.erreur %></p>
+  <% } else if (resultat) { %>
+    <% resultat.erreurs.forEach(function (e) { %>
+      <p class="alerte"><strong><%= e.code %></strong> <%= e.severite ? '(' + e.severite + ')' : '' %> <%= e.libelle %></p>
+    <% }) %>
+    <% if (resultat.prescriptions.length) { %>
+      <p><strong><%= resultat.prescriptions.length %></strong> prescription(s) trouvée(s)<%= resultat.prescriptions.length >= 30 ? ' (limite de 30 atteinte : affiner les critères)' : '' %>.</p>
+      <table class="valeurs">
+        <tr><th>Identifiant</th><th>Type</th><th>Patient</th><th></th></tr>
+        <% resultat.prescriptions.forEach(function (p) { %>
+          <tr>
+            <td><code><%= p.numero %></code></td>
+            <td><%= types[p.type] || p.type %><%= p.sousType ? ' · ' + (sousTypes[p.sousType] || p.sousType) : '' %></td>
+            <td><%= p.patient.nir ? 'NIR ' + p.patient.nir : '' %><%= p.patient.rang ? ', rang ' + p.patient.rang : '' %><%= p.patient.dateNaissance ? ', né(e) le ' + jour(p.patient.dateNaissance) : '' %><%= p.patient.matriculeINS ? ' · INS ' + p.patient.matriculeINS : '' %></td>
+            <td>
+              <form method="post" action="/patient/eprescription" class="inline">
+                <input type="hidden" name="numero" value="<%= p.numero %>">
+                <input type="hidden" name="numeroAM" value="<%= criteres.numeroAM %>">
+                <button class="bouton petit">Consulter</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </table>
+    <% } else if (!resultat.erreurs.length) { %>
+      <p class="meta">Aucune prescription ne correspond aux critères.</p>
+    <% } %>
+  <% } %>
+</section>
+<% if (echange) { %><%- include('partials/echange') %><% } %>
+<%- include('partials/footer') %>
