@@ -68,8 +68,15 @@ cookies et joue le rôle d'un poste.
 ### Ordonnance numérique (appli web)
 
 - Page patient, carte « Ordonnance numérique » : **numéro de prescription** (prérempli par
-  `patientParDefaut.numeroPrescription`) et **numéro AM** du professionnel (identifiant de facturation,
-  9 chiffres), **à saisir** car absent de la userinfo PSC ; il est mémorisé pour la session.
+  `patientParDefaut.numeroPrescription`) et **numéro AM** du professionnel qui consulte (identifiant de
+  facturation, 9 chiffres), **à saisir** car absent de la userinfo PSC ; il est mémorisé pour la session.
+  Le libellé suit la profession de la userinfo : « Numéro AM du prescripteur (le vôtre) » pour un
+  prescripteur, « Votre numéro AM d'exécutant » pour un pharmacien (ORDONUM-MP-001 § 7.4 : AM du PS qui
+  consulte, identique à `identifiantFacturation` de l'assertion).
+- **Ce que contient le QR code** de l'ordonnance papier (code 2D) : l'identifiant de l'ordonnance (`D.ID`),
+  le patient (`D.P`) et le prescripteur (`D.M` : RPPS, AM). Le pharmacien consulte avec l'identifiant et
+  **son propre** AM ; l'AM du prescripteur lu dans le QR code ne sert qu'à l'exécution
+  (`executerEPrescription`, bloc `PRESCRIPTEUR`, à côté du bloc `EXECUTANT`), non réalisée par le POC.
 - Requête SOAP `consulterEPrescription` (`SE_CONSEPRESCR`, norme 04.00, action
   `urn:serviceaccueileprescription:1.2.1:consulterEPrescription`) : `ContexteLPS`, assertion SAML
   (`NameID` = identifiant national, attribut `identifiantFacturation` = numéro AM), numéro de
@@ -122,6 +129,11 @@ cookies et joue le rôle d'un poste.
   pas autorisé à rechercher la prescription de type PRODUITS_SANTE ». Il faut l'AM du médecin connecté
   (le serveur de test accepte aussi l'AM d'un autre médecin de test, par exemple 001095272). Avant le DCE,
   un prescripteur ne trouve que ses propres ordonnances et celles de ses remplaçants.
+- **Recherche réservée aux prescripteurs** (RG_EP750 : « la recherche se fait toujours en tant que
+  Prescripteur ») : avec le rôle `Executant`, le serveur répond ER-AMQZRE-54. Pour un pharmacien
+  (profession `21` dans la userinfo), le formulaire de recherche est remplacé par un renvoi vers la
+  consultation par numéro, et `POST /patient/eprescription/recherche` est refusé (403) sans appel à
+  l'Assurance Maladie.
 - Désactivée en accès hors PSC ; non proposée dans le client lourd.
 
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)
