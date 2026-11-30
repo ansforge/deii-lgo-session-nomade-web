@@ -57,13 +57,17 @@
     <label>Numéro de prescription
       <input name="numero" required pattern="[A-Za-z0-9]{1,40}" placeholder="02ZAG1NL1J5AS7ANFH" value="<%= numeroPrescription %>" autocomplete="off">
     </label>
-    <label>Votre numéro AM (identifiant de facturation, 9 chiffres)
+    <label><%= rechercheAutorisee ? 'Numéro AM du prescripteur (le vôtre, 9 chiffres)' : 'Votre numéro AM d’exécutant (9 chiffres)' %>
       <input name="numeroAM" required pattern="[0-9]{9}" inputmode="numeric" placeholder="002044576" value="<%= numeroAM %>" autocomplete="off">
     </label>
     <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Consulter la prescription</button></div>
   </form>
 
   <h3>Rechercher des prescriptions (prescripteur)</h3>
+  <% if (!rechercheAutorisee) { %>
+  <p class="meta">Réservée aux prescripteurs (la recherche se fait toujours en tant que « Prescripteur ») : en tant que
+    pharmacien, consultez l'ordonnance par son numéro, lu sur le QR code de l'ordonnance papier.</p>
+  <% } else { %>
   <p class="meta">Service de recherche de l'Assurance Maladie, réservé aux prescripteurs : 30 prescriptions au plus.
     Un critère patient est obligatoire ; une seule période, de 60 jours au plus.</p>
   <% const rc = recherche; %>
@@ -104,7 +108,7 @@
     </label>
     <label>Du<input type="date" name="debut" value="<%= rc.debut %>"></label>
     <label>Au (exclu)<input type="date" name="fin" value="<%= rc.fin %>"></label>
-    <label>Votre numéro AM<input name="numeroAM" required pattern="[0-9]{9}" inputmode="numeric" placeholder="002044576" value="<%= numeroAM %>" autocomplete="off"></label>
+    <label>Numéro AM du prescripteur<input name="numeroAM" required pattern="[0-9]{9}" inputmode="numeric" placeholder="002044576" value="<%= numeroAM %>" autocomplete="off"></label>
     <label>Service
       <select name="service">
         <% [['ordonum07', 'rechercherOrdonnanceNumerique 1.0.0, norme 07.00 (spécialité et rôle)'], ['eprescr', "rechercherEPrescription 1.2.1 (service d’accueil)"], ['ordonum', "rechercherOrdonnanceNumerique 1.0.0 (comme l’exemple GIE)"]].forEach(function (o) { %>
@@ -118,5 +122,6 @@
     <datalist id="roles-on"><option value="Prescripteur"><option value="PRESCRIPTEUR"><option value="P"></datalist>
     <div class="actions"><button class="bouton secondaire" <%= horsPsc ? 'disabled' : '' %>>Rechercher</button></div>
   </form>
+  <% } %>
 </section>
 <%- include('partials/footer') %>

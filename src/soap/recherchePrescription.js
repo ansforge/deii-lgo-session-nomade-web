@@ -39,6 +39,13 @@ export const SERVICES_RECHERCHE = {
     versionNorme: '', specialite: false,
   },
 };
+/** Code profession pharmacien (TRE_G15). */
+export const PROFESSION_PHARMACIEN = '21';
+/**
+ * La recherche est réservée aux prescripteurs (RG_EP750 : « la recherche se fait toujours en tant que
+ * Prescripteur ») : elle est masquée pour un pharmacien, qui consulte l'ordonnance par son numéro.
+ */
+export const rechercheAutorisee = (pro) => pro?.profession?.code !== PROFESSION_PHARMACIEN;
 export const SERVICE_RECHERCHE_DEFAUT = 'ordonum07';
 export const actionRecherche = (service) => (SERVICES_RECHERCHE[service] || SERVICES_RECHERCHE[SERVICE_RECHERCHE_DEFAUT]).action;
 /** Valeur du rôle (SEL-SFG-023, EF_EP405.05) : « Prescripteur », casse comprise. */

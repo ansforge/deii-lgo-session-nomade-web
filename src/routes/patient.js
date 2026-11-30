@@ -9,7 +9,7 @@ import { buildTd03, parseTd03, td03Parametres, buildTd31, parseTd31, TD31_ACTION
 import { buildTd32, parseTd32, TD32_ACTION, lireCda, sectionsVsm, syntheseParcours } from '../soap/dmpDocument.js';
 import { buildConsulterEPrescription, parseConsulterEPrescription, EPRESCRIPTION_ACTION, numeroPrescriptionValide, numeroAMValide } from '../soap/eprescription.js';
 import { code2D } from '../soap/code2d.js';
-import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, actionRecherche, SERVICE_RECHERCHE_DEFAUT, ROLE_PRESCRIPTEUR } from '../soap/recherchePrescription.js';
+import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, actionRecherche, SERVICE_RECHERCHE_DEFAUT, ROLE_PRESCRIPTEUR, rechercheAutorisee } from '../soap/recherchePrescription.js';
 
 /** Critères de recherche proposés par défaut : type produits de santé, période de prescription des 30 derniers jours. */
 function rechercheParDefaut(pro, role = ROLE_PRESCRIPTEUR, service = SERVICE_RECHERCHE_DEFAUT) {
@@ -59,6 +59,7 @@ export function patientRouter({ cfg, proxy }) {
         numeroAM: req.session.numeroAM || '', // saisi par le professionnel (absent de la userinfo)
         recherche: req.session.rechercheON || rechercheParDefaut(null, cfg.lps.ePrescription?.role ?? ROLE_PRESCRIPTEUR, cfg.lps.ePrescription?.serviceRecherche || SERVICE_RECHERCHE_DEFAUT),
         pro: null,
+        rechercheAutorisee: true,
       });
     }
     next();
@@ -74,6 +75,7 @@ export function patientRouter({ cfg, proxy }) {
       numeroAM: req.session.numeroAM || pro(req).identifiantFacturation || '', // saisi (absent de la userinfo), prérempli par config.professionnels
       recherche: req.session.rechercheON || rechercheParDefaut(pro(req), cfg.lps.ePrescription?.role ?? ROLE_PRESCRIPTEUR, cfg.lps.ePrescription?.serviceRecherche || SERVICE_RECHERCHE_DEFAUT),
       pro: pro(req),
+      rechercheAutorisee: rechercheAutorisee(pro(req)),
     });
   });
 
@@ -125,6 +127,13 @@ export function patientRouter({ cfg, proxy }) {
 
   // Ordonnance numérique : recherche des prescriptions (WS_EP2, rôle prescripteur)
   router.post('/eprescription/recherche', async (req, res, next) => {
+    if (!rechercheAutorisee(pro(req))) {
+      return res.status(403).render('eprescription-recherche', {
+        criteres: rechercheParDefaut(pro(req)), resultat: null, echange: null,
+        erreurs: ['La recherche des ordonnances est réservée aux prescripteurs : un pharmacien consulte l’ordonnance par son numéro (QR code).'],
+        erreur: null,
+      });
+    }
     try {
       const b = req.body;
       const criteres = {

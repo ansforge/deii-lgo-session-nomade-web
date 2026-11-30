@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, RECHERCHE_ACTION, actionRecherche } from '../src/soap/recherchePrescription.js';
+import { buildRechercherOrdonnances, parseRechercherOrdonnances, controlerCriteres, RECHERCHE_ACTION, actionRecherche, rechercheAutorisee } from '../src/soap/recherchePrescription.js';
 import { parseXml, find, text } from '../src/soap/xml.js';
 
 const lps = { idam: 'TESTCNDA0000', idamR: '4', version: '1.00.00', instance: 'inst-1', nom: 'LPS GIE SV', samlIssuer: '1.2.250.1.241.1.1.356' };
@@ -114,4 +114,10 @@ test('recherche : lecture de SE_ARRECHORDONUM (prescriptions, erreurs, SOAP Faul
   assert.deepEqual(e.erreurs, [{ code: 'EP2_001', severite: 'BLOQUANT', libelle: 'Rôle non autorisé' }]);
   assert.equal(e.prescriptions.length, 0);
   assert.equal(parseRechercherOrdonnances('rien').erreur, 'Réponse non SOAP');
+});
+
+test('recherche : masquée pour un pharmacien (réservée aux prescripteurs)', () => {
+  assert.equal(rechercheAutorisee({ profession: { code: '21' } }), false);
+  assert.equal(rechercheAutorisee({ profession: { code: '10' } }), true);
+  assert.equal(rechercheAutorisee({ profession: null }), true, 'profession inconnue : non masquée');
 });
