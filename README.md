@@ -129,6 +129,13 @@ cookies et joue le rôle d'un poste.
   pas autorisé à rechercher la prescription de type PRODUITS_SANTE ». Il faut l'AM du médecin connecté
   (le serveur de test accepte aussi l'AM d'un autre médecin de test, par exemple 001095272). Avant le DCE,
   un prescripteur ne trouve que ses propres ordonnances et celles de ses remplaçants.
+- **Numéros AM reconnus par l'environnement de test** : le serveur déduit la catégorie du professionnel
+  de son numéro AM à partir de son propre référentiel. Un AM absent de ce référentiel, même valide (par
+  exemple celui d'une identité pharmacien PSC de test), renvoie ER-AMQZ-10 « la catégorie associée au
+  numéro AM/finess … n'a pas pu être déterminée ». Le serveur ne vérifie pas en revanche que l'AM
+  correspond au RPPS connecté. Pour les tests, utiliser les AM du jeu de test GIE SESAM-Vitale : `002044576`
+  (pharmacien), `001016922` ou `001095272` (médecins). Pour utiliser les AM réels des identités de test
+  PSC, il faut les faire enregistrer par le CNDA ou le GIE SESAM-Vitale.
 - **Recherche réservée aux prescripteurs** (RG_EP750 : « la recherche se fait toujours en tant que
   Prescripteur ») : avec le rôle `Executant`, le serveur répond ER-AMQZRE-54. Pour un pharmacien
   (profession `21` dans la userinfo), le formulaire de recherche est remplacé par un renvoi vers la
