@@ -1,4 +1,4 @@
-# Tests de l'appli et construction de l'image Docker (sans publication).
+# Tests de l'appli, construction de l'image Docker et publication sur ghcr.io (push sur une branche).
 name: CI
 
 on:
@@ -30,12 +30,35 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: tests
+    # Publication de l'image sur le registre GitHub (ghcr.io)
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+      - name: Tags
+        run: |
+          echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+          echo "BRANCHE=$(echo "${GITHUB_REF_NAME}" | sed 's#[^A-Za-z0-9._-]#-#g')" >> "$GITHUB_ENV"
+          echo "COURT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - name: Build docker image
-        run: docker buildx build . --load --tag lps-poc-web:${GITHUB_SHA}
+        run: >
+          docker buildx build . --load
+          --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          --label org.opencontainers.image.revision=${GITHUB_SHA}
+          --tag "${IMAGE}:${BRANCHE}" --tag "${IMAGE}:${COURT}"
       - name: Check image
         run: |
-          docker image inspect lps-poc-web:${GITHUB_SHA} --format 'Image {{.Id}} ({{.Size}} octets)'
+          docker image inspect "${IMAGE}:${COURT}" --format 'Image {{.Id}} ({{.Size}} octets)'
           # Les dépendances de production de l'image se chargent (module SOAP et fast-xml-parser)
-          docker run --rm lps-poc-web:${GITHUB_SHA} node -e "import('./src/soap/xml.js').then(() => console.log('modules OK'))"
+          docker run --rm "${IMAGE}:${COURT}" node -e "import('./src/soap/xml.js').then(() => console.log('modules OK'))"
+      # Push sur une branche : publication (jamais pour une pull request)
+      - name: Publish image
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE}:${BRANCHE}"
+          docker push "${IMAGE}:${COURT}"
+          echo "Publiée : ${IMAGE}:${BRANCHE} et ${IMAGE}:${COURT}" >> "$GITHUB_STEP_SUMMARY"
