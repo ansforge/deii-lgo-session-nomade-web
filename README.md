@@ -25,17 +25,29 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 - Base : tables `nomad_sessions` (session proxy, userinfo, lieu choisi, échéances) et `postes`.
 - Reprise et déverrouillage : WebAuthn `userVerification: discouraged` (simple contact, sans PIN).
   L'appli fournit la liste des MIE acceptés (`allowCredentials`) : MIE des comptes ayant une session
-  active pour la reprise, MIE du compte pour le déverrouillage. Sans cette liste, beaucoup de MIE
-  exigent le PIN. *POC : la reprise révèle les identifiants de clés des sessions actives.*
+  active pour la reprise ; MIE de **tous les comptes enrôlés** sur un poste verrouillé et pour
+  « Changer d'utilisateur » (limitée aux sessions actives, la liste faisait attendre le navigateur sans
+  réponse avec le MIE d'un professionnel non connecté). Sans liste, beaucoup de MIE exigent le PIN.
+  *POC : la page reçoit les identifiants de clés des comptes concernés ; en production, préférer des clés
+  découvrables ou une liste limitée à la structure.*
 - Navigateur (`public/js/nomade.js`) : signal d'activité (au plus toutes les 20 s), état consulté
   toutes les 10 s, barre d'échéances, fenêtres de verrouillage, d'avertissement (1 min avant la fin)
   et de fin. Le serveur applique aussi les règles toutes les 15 s et ferme la session du proxy.
 - « Quitter sur ce poste » : seul ce poste sort ; « Se déconnecter (tous les postes) » : fin partout.
+- **« Changer d'utilisateur »** (barre de session, poste actif) : un autre professionnel prend le poste.
+  - déjà connecté sur un autre poste : il présente son MIE, le poste passe sur sa session (le MIE décide,
+    comme sur un poste verrouillé) ; celle du titulaire continue sur ses autres postes, ou reste
+    reprenable avec son MIE tant qu'elle n'a pas expiré ;
+  - pas encore connecté : « Se connecter avec Pro Santé Connect » (`POST /nomade/changer`) : le poste
+    quitte la session du titulaire, puis connexion PSC ;
+  - MIE sans session active : « Pas de session nomade active pour <login> : connectez-vous d'abord avec
+    Pro Santé Connect ».
+  Le client lourd a son propre « Changer d'utilisateur » (navigateur, `mode=nomade`).
 - **Poste verrouillé** (postes partagés, en officine par exemple) : l'écran affiche le titulaire de la
   session et un seul bouton « Présenter mon MIE ». Le MIE décide : le titulaire déverrouille le poste ;
   un autre professionnel ayant une session nomade active fait passer ce poste sur sa session (celle du
-  titulaire continue sur ses autres postes) ; un MIE sans session active reçoit « connectez-vous avec
-  PSC ». « Quitter ce poste » reste possible ; la déconnexion de toute la session ne l'est plus depuis
+  titulaire continue sur ses autres postes) ; un MIE sans session active reçoit « Pas de session nomade
+  active pour <login> : connectez-vous d'abord avec Pro Santé Connect ». « Quitter ce poste » reste possible ; la déconnexion de toute la session ne l'est plus depuis
   un poste verrouillé (un collègue ne peut pas couper la session du titulaire). Même règle pour le
   client lourd (`/poste/deverrouiller`, le jeton du client suit le poste).
 
@@ -161,7 +173,8 @@ restent sur le serveur.
   401 : session terminée ; 440 : poste verrouillé ; 503 : hors PSC ; 409 : lieu d'exercice à choisir.
 - Déverrouillage **sur place** : `POST /poste/api/deverrouillage` (permis sur un poste verrouillé) renvoie
   l'URL `/poste/deverrouiller?demande=…` (2 min, usage unique), ouverte par le client dans le navigateur.
-  Un seul bouton « Déverrouiller avec mon MIE » ; seuls les MIE du titulaire de la session sont acceptés.
+  Un seul bouton « Présenter mon MIE » : le MIE décide (titulaire : déverrouillage ; collègue connecté
+  ailleurs : le poste passe sur sa session ; MIE sans session : message « Pas de session nomade active »).
   Même poste, même jeton : le client reprend dès qu'il voit la session active.
 - Code à usage unique (60 s), redirect_uri limité à `127.0.0.1` / `[::1]` et au chemin déclaré,
   jetons gardés en mémoire (empreinte SHA-256) : un redémarrage de l'appli impose de reconnecter le client.
