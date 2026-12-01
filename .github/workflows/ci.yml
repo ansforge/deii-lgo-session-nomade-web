@@ -1,0 +1,41 @@
+# Tests de l'appli et construction de l'image Docker (sans publication).
+name: CI
+
+on:
+  push:
+    branches: [ main, 'feature/**' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Module de protocole du client lourd pour le test d'interopérabilité (dépôt public séparé)
+      - uses: actions/checkout@v4
+        with:
+          repository: ansforge/deii-session-nomade-client-lourd
+          ref: feature/poc-lps-web
+          path: client-lourd-ref
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          CLIENT_LOURD_DIR: ../client-lourd-ref
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build docker image
+        run: docker buildx build . --load --tag lps-poc-web:${GITHUB_SHA}
+      - name: Check image
+        run: |
+          docker image inspect lps-poc-web:${GITHUB_SHA} --format 'Image {{.Id}} ({{.Size}} octets)'
+          # Les dépendances de production de l'image se chargent (module SOAP et fast-xml-parser)
+          docker run --rm lps-poc-web:${GITHUB_SHA} node -e "import('./src/soap/xml.js').then(() => console.log('modules OK'))"
