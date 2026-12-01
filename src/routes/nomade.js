@@ -253,7 +253,7 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     console.log("[nomade] changement d'utilisateur : connexion PSC d'un nouvel utilisateur sur ce poste");
     req.session.destroy(() => {
       res.clearCookie('lps.sid');
-      res.redirect('/auth/login');
+      res.redirect('/auth/login?nouvel=1');
     });
   });
 

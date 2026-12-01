@@ -22,8 +22,11 @@ export class ProxyClient {
     return Boolean(this.cle && this.cfg.proxy.appId);
   }
 
-  /** URL /authorize du proxy (flux Authorization Code), vers laquelle on redirige le navigateur. */
-  authorizeUrl({ state, nonce }) {
+  /**
+   * URL /authorize du proxy (flux Authorization Code), vers laquelle on redirige le navigateur. nouvelUtilisateur : prompt=login, PSC redemande l'authentification malgré la
+   * session SSO du navigateur (changement d'utilisateur sur un poste partagé).
+   */
+  authorizeUrl({ state, nonce, nouvelUtilisateur = false }) {
     const { proxy, app } = this.cfg;
     const q = new URLSearchParams({
       clientId: proxy.clientId,
@@ -33,6 +36,7 @@ export class ProxyClient {
       postAuthRedirect: `${app.publicUrl}/auth/psc-retour`,
     });
     if (this.modeCode) q.set('appId', proxy.appId);
+    if (nouvelUtilisateur) q.set('prompt', 'login');
     return `${proxy.publicUrl}/authorize?${q}`;
   }
 

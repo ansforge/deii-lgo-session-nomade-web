@@ -14,7 +14,9 @@ export function authRouter({ proxy, comptes, nomade }) {
     const state = randomToken();
     const nonce = randomToken();
     req.session.pscLogin = { state, nonce, at: Date.now() };
-    req.session.save(() => res.redirect(proxy.authorizeUrl({ state, nonce })));
+    // ?nouvel=1 (« Changer d'utilisateur ») : PSC ne doit pas reconnecter l'utilisateur précédent par SSO
+    const nouvelUtilisateur = req.query.nouvel === '1';
+    req.session.save(() => res.redirect(proxy.authorizeUrl({ state, nonce, nouvelUtilisateur })));
   });
 
   // 2. Retour du proxy après PSC et les token exchanges : ?proxy_session_id=…&national_id=…
