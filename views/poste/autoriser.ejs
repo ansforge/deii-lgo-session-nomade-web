@@ -33,7 +33,7 @@
     <form id="form-autoriser" method="post" action="/poste/autoriser" hidden></form>
     <p id="poste-statut" class="meta" role="status"></p>
     <p class="meta">Session nomade active requise (connexion Pro Santé Connect sur un autre poste). Sinon :</p>
-    <%- include('../partials/bouton-psc') %>
+    <%- include('../partials/bouton-psc', { nouvelUtilisateur: true }) %>
     <% if (horsPscActif) { %>
       <p class="meta">PSC indisponible :
         <input id="hors-psc-login" type="hidden" value="">
@@ -46,7 +46,7 @@
     <div class="choix-connexion">
       <div>
         <h2>Pro Santé Connect</h2>
-        <%- include('../partials/bouton-psc') %>
+        <%- include('../partials/bouton-psc', { nouvelUtilisateur: navigateur.type !== 'aucun' }) %>
       </div>
       <div>
         <h2>Session nomade</h2>
