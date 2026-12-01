@@ -191,3 +191,24 @@ test('libellé du poste depuis le User-Agent', () => {
   assert.equal(libellePoste('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'), 'Chrome · Windows');
   assert.equal(libellePoste(''), 'Navigateur');
 });
+
+test('changer d\'utilisateur sur un poste actif : le MIE décide', async () => {
+  const { comptes, compte, nomade, creer } = await contexte();
+  const { presenterMie } = await import('../src/routes/nomade.js');
+  const { compte: b } = await comptes.creer({ login: 'pharma', motDePasse: 'motdepasse-long-2', confirmation: 'motdepasse-long-2', rpps: '99700914536' });
+  const { compte: c } = await comptes.creer({ login: 'autre', motDePasse: 'motdepasse-long-3', confirmation: 'motdepasse-long-3', rpps: '99700000001' });
+  // A : poste 1 (actif) et poste 2 ; B : connecté sur son propre poste
+  const { nomadId: sessionA, posteId: poste1 } = creer('proxy-a');
+  const poste2 = nomade.ajouterPoste(sessionA, 'Firefox · Linux', 'fido');
+  const { nomadId: sessionB } = nomade.creer({ userId: b.id, proxySessionId: 'proxy-b', nationalId: '899700914536', userinfo: { SubjectNameID: '899700914536' }, choixActivite: { key: 'k' }, libellePoste: 'Chrome · Windows' });
+  const base = { nomadId: sessionA, posteId: poste1, libelle: 'Edge · Windows', mode: 'fido' };
+
+  assert.equal(presenterMie(nomade, { ...base, userId: compte.id }).action, 'deverrouille', 'MIE du titulaire : la session reste la sienne');
+  assert.equal(presenterMie(nomade, { ...base, userId: c.id }).action, 'aucune', 'MIE sans session : connexion PSC nécessaire');
+
+  const r = presenterMie(nomade, { ...base, userId: b.id });
+  assert.equal(r.action, 'change');
+  assert.equal(r.nomadId, sessionB, 'le poste passe sur la session de B');
+  assert.equal(nomade.etat(sessionA, poste2).statut, 'active', 'la session de A continue sur son autre poste');
+  assert.ok(!nomade.etat(sessionA, poste2).postes.some((p) => p.id === poste1), 'le poste a quitté la session de A');
+});

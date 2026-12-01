@@ -29,6 +29,11 @@ export class Fido {
       .map((c) => ({ ...c, transports: c.transports ? JSON.parse(c.transports) : [] }));
   }
 
+  /** Comptes ayant au moins un MIE enrôlé. */
+  comptesEnroles() {
+    return this.db.prepare('SELECT DISTINCT user_id FROM fido_credentials').all().map((r) => r.user_id);
+  }
+
   /** Options de création de credential (navigator.credentials.create). */
   async optionsEnrolement(compte) {
     return generateRegistrationOptions({

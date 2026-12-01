@@ -9,8 +9,26 @@
     <span id="nomade-verrouillage" hidden> · verrouillage de ce poste dans <strong id="nomade-verrouillage-reste">–</strong></span>
     <span id="nomade-dernier" hidden> · ce poste est le dernier utilisé : pas de verrouillage</span>
     · fin au plus tard à <strong id="nomade-finmax">–</strong></span>
+  <button type="button" class="lien" id="nomade-changer-ouvrir" title="Un autre professionnel prend ce poste">Changer d'utilisateur</button>
   <form method="post" action="/nomade/quitter" class="inline"><button class="lien" title="Les autres postes gardent la session">Quitter sur ce poste</button></form>
 </div>
+
+<dialog id="nomade-changer" class="modale modale-nomade">
+  <h2>👥 Changer d'utilisateur</h2>
+  <p>Un autre professionnel prend ce poste. La session de <strong><%= nomade.titulaire %></strong> continue sur ses
+    autres postes ; s'il n'en a pas d'autre, il la reprendra avec son MIE tant qu'elle n'a pas expiré.</p>
+  <ul class="choix-mie">
+    <li>vous êtes <strong>déjà connecté aujourd'hui</strong> sur un autre poste : présentez votre MIE (simple contact,
+      sans code PIN), ce poste passe sur votre session ;</li>
+    <li>vous <strong>n'êtes pas encore connecté</strong> : connectez-vous avec Pro Santé Connect.</li>
+  </ul>
+  <div class="actions">
+    <button type="button" class="bouton" id="nomade-changer-mie">Présenter mon MIE</button>
+    <form method="post" action="/nomade/changer" class="inline"><button class="bouton secondaire">Se connecter avec Pro Santé Connect</button></form>
+    <button type="button" class="lien" id="nomade-changer-annuler">Annuler</button>
+  </div>
+  <p id="nomade-changer-statut" class="meta" role="status"></p>
+</dialog>
 
 <dialog id="nomade-verrou" class="modale modale-nomade">
   <h2>🔒 Poste verrouillé</h2>

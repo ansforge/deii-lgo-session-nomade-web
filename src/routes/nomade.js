@@ -20,11 +20,13 @@ export function titulaireSession(n, cfg) {
 }
 
 /**
- * Comptes dont le MIE est accepté sur un poste verrouillé : le titulaire de la session et les
- * professionnels qui ont une session nomade active.
+ * Comptes dont le MIE est accepté sur un poste (verrouillé ou « Changer d'utilisateur ») : tous les comptes
+ * enrôlés. Limiter la liste aux sessions actives ferait attendre le navigateur sans réponse quand le MIE
+ * présenté n'en fait pas partie (la clé ne trouve aucun identifiant) : le serveur ne pourrait pas dire
+ * « aucune session pour ce MIE ». C'est presenterMie qui décide ensuite.
  */
-export function comptesPourPoste(nomade, n) {
-  return [...new Set([n.user_id, ...nomade.comptesActifs()])];
+export function comptesPourPoste(nomade, n, fido) {
+  return [...new Set([n.user_id, ...nomade.comptesActifs(), ...(fido?.comptesEnroles ? fido.comptesEnroles() : [])])];
 }
 
 /**
@@ -47,6 +49,9 @@ export function presenterMie(nomade, { nomadId, posteId, userId, libelle, mode }
 }
 
 export const MESSAGE_SANS_SESSION = "Aucune session nomade active pour ce MIE : quittez ce poste, puis connectez-vous avec Pro Santé Connect.";
+/** Message quand le MIE présenté appartient à un professionnel sans session nomade active. */
+export const messageSansSession = (login) =>
+  `Pas de session nomade active pour ${login || 'ce MIE'} : connectez-vous d'abord avec Pro Santé Connect.`;
 export function nomadeMiddleware(nomade, cfg) {
   const s = cfg.sessionNomade || {};
   return (req, res, next) => {
@@ -197,7 +202,7 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     try {
       const n = req.session.nomadId ? nomade.session(req.session.nomadId) : null;
       if (!n) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
-      const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, n), uv);
+      const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, n, fido), uv);
       if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé.' });
       defi(req, 'poste', options.challenge);
       res.json(options);
@@ -220,7 +225,10 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
         libelle: libellePoste(req.get('User-Agent')),
         mode: 'fido',
       });
-      if (resultat.action === 'aucune') return res.status(404).json({ erreur: MESSAGE_SANS_SESSION });
+      if (resultat.action === 'aucune') {
+        console.log(`[nomade] MIE présenté sans session nomade active (${comptes.parId(r.userId)?.login})`);
+        return res.status(404).json({ erreur: messageSansSession(comptes.parId(r.userId)?.login), sansSession: true });
+      }
       if (resultat.action === 'deverrouille') {
         console.log('[nomade] poste déverrouillé par le MIE du titulaire');
         return res.json({ action: 'deverrouille' });
@@ -236,6 +244,17 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     } catch (e) {
       res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
     }
+  });
+
+  // Changer d'utilisateur, nouvel utilisateur pas encore connecté : ce poste quitte la session (qui continue
+  // sur les autres postes du titulaire) et le navigateur part sur la connexion Pro Santé Connect
+  router.post('/changer', (req, res) => {
+    if (req.session.posteId) nomade.quitterPoste(req.session.posteId);
+    console.log("[nomade] changement d'utilisateur : connexion PSC d'un nouvel utilisateur sur ce poste");
+    req.session.destroy(() => {
+      res.clearCookie('lps.sid');
+      res.redirect('/auth/login');
+    });
   });
 
   // Quitter la session sur ce poste seulement (les autres postes continuent)

@@ -507,7 +507,7 @@ test('client lourd verrouillé : MIE sans session nomade active → 404, le post
     await fetch(t.base + '/poste/deverrouiller/options', jsonPost({ demande: id }));
     const r = await fetch(t.base + '/poste/deverrouiller/verification', jsonPost({ demande: id, credential: { id: 'cle-c' } }));
     assert.equal(r.status, 404);
-    assert.match((await r.json()).erreur, /Aucune session nomade active/);
+    assert.match((await r.json()).erreur, /Pas de session nomade active/);
     assert.equal((await api('/poste/api/session')).status, 440);
   } finally {
     t.fermer();

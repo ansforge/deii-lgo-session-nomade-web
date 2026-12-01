@@ -1,7 +1,7 @@
 import express from 'express';
 import { refuserHorsPsc } from './horsPsc.js';
 import { erreurProxy } from './patient.js';
-import { comptesPourPoste, presenterMie, titulaireSession } from './nomade.js';
+import { comptesPourPoste, presenterMie, titulaireSession, messageSansSession } from './nomade.js';
 import { contexteProfessionnel } from '../psc/professionnel.js';
 import { buildInsiRequest, parseInsiResponse, INSI_ACTION } from '../soap/insi.js';
 import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '../soap/dmp.js';
@@ -83,7 +83,7 @@ function etatNavigateur(req, res, demande, nomade) {
   return { type: 'aucun', pret: false };
 }
 
-export function posteRouter({ cfg, clients, nomade, proxy, acces, fido }) {
+export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes }) {
   const router = express.Router();
   router.use(express.json({ limit: '50kb' }));
   const https = cfg.app.publicUrl.startsWith('https://');
@@ -185,7 +185,7 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces, fido }) {
       const x = lireDeverrouillage(req.body?.demande);
       if (!x) return res.status(400).json({ erreur: deverrouillageExpire });
       // MIE du titulaire (déverrouillage) ou d'un professionnel ayant une session nomade active (bascule)
-      const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, x.n), uvNomade);
+      const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, x.n, fido), uvNomade);
       if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé.' });
       x.d.challenge = options.challenge;
       res.json(options);
@@ -205,7 +205,7 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces, fido }) {
       const resultat = presenterMie(nomade, { nomadId: x.d.nomadId, posteId: x.d.posteId, userId: r.userId, libelle: x.p.libelle, mode: 'client' });
       if (resultat.action === 'aucune') {
         return res.status(404).json({
-          erreur: "Aucune session nomade active pour ce MIE : dans le client lourd, « Changer d'utilisateur » permet de se connecter avec Pro Santé Connect.",
+          erreur: `${messageSansSession(comptes?.parId(r.userId)?.login)} Dans le client lourd : « Changer d'utilisateur ».`,
         });
       }
       clients.fermerDeverrouillage(req.body.demande);

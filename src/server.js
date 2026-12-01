@@ -88,7 +88,7 @@ app.use('/nomade', nomadeRouter({ cfg, comptes, fido, nomade }));
 app.use('/hors-psc', horsPscRouter({ comptes, fido, acces: accesHorsPsc }));
 app.use('/patient', patientRouter({ cfg, proxy }));
 app.use('/contexte', contexteRouter({ cfg, nomade }));
-app.use('/poste', posteRouter({ cfg, clients: clientsLourds, nomade, proxy, acces: accesHorsPsc, fido }));
+app.use('/poste', posteRouter({ cfg, clients: clientsLourds, nomade, proxy, acces: accesHorsPsc, fido, comptes }));
 
 // Fins de session (et fermeture de la session du proxy) même sans requête des postes
 setInterval(() => {

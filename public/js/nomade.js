@@ -130,5 +130,35 @@
     }
   });
 
+  // Changer d'utilisateur sur un poste actif : le MIE décide (même règle que sur un poste verrouillé)
+  const dlgChanger = $('nomade-changer');
+  $('nomade-changer-ouvrir')?.addEventListener('click', () => {
+    $('nomade-changer-statut').textContent = '';
+    ouvrir(dlgChanger);
+  });
+  $('nomade-changer-annuler')?.addEventListener('click', () => fermer(dlgChanger));
+  $('nomade-changer-mie')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const statut = $('nomade-changer-statut');
+    btn.disabled = true;
+    statut.textContent = 'Présentez votre MIE (simple contact, sans code PIN)…';
+    statut.className = 'info';
+    try {
+      const r = await window.lpsWebAuthn.authentifier('/nomade/poste');
+      if (r.action === 'change') {
+        statut.textContent = `Ce poste passe sur la session de ${r.titulaire}…`;
+        statut.className = 'ok';
+        location.reload();
+        return;
+      }
+      statut.textContent = 'C’est le MIE du titulaire : la session reste la sienne.';
+      statut.className = 'info';
+    } catch (e) {
+      statut.textContent = window.lpsWebAuthn.messageErreur(e);
+      statut.className = 'alerte';
+    }
+    btn.disabled = false;
+  });
+
   appliquer(etat);
 })();
