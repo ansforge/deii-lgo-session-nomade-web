@@ -39,7 +39,10 @@ Application web de démonstration (Node.js + Express, pages EJS) :
     comme sur un poste verrouillé) ; celle du titulaire continue sur ses autres postes, ou reste
     reprenable avec son MIE tant qu'elle n'a pas expiré ;
   - pas encore connecté : « Se connecter avec Pro Santé Connect » (`POST /nomade/changer`) : le poste
-    quitte la session du titulaire, puis connexion PSC ;
+    quitte la session du titulaire, puis connexion PSC par `/auth/login?nouvel=1`, qui demande
+    `prompt=login` au proxy. Sans cela, la session SSO de PSC dans le navigateur reconnecterait le
+    titulaire. Le proxy donne une session neuve à cette connexion : celle du titulaire garde ses jetons
+    pour ses autres postes. La connexion normale (accueil) garde le SSO ;
   - MIE sans session active : « Pas de session nomade active pour <login> : connectez-vous d'abord avec
     Pro Santé Connect ».
   Le client lourd a son propre « Changer d'utilisateur » (navigateur, `mode=nomade`).
