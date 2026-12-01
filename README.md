@@ -14,6 +14,13 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 5. **session nomade** : la connexion PSC d'un utilisateur qui a un compte crée une session partagée
    par ses postes ; sur un autre poste, il la reprend avec son MIE, sans code PIN ni PSC.
 
+## Dépôts associés
+
+| Dépôt | Branche | Rôle |
+|---|---|---|
+| [psc-edc-proxy-esante](https://github.com/ansforge/psc-edc-proxy-esante/tree/feature/proxy-dmp-desir-auth-appli) | `feature/proxy-dmp-desir-auth-appli` | proxy EDC PSC, **obligatoire** : la branche `main` ne suffit pas (code à usage unique, JWT de l'appli sur chaque appel, `/userinfo`, routes DMP et DESIR, `prompt=login`, session neuve pour une nouvelle connexion) |
+| [deii-session-nomade-client-lourd](https://github.com/ansforge/deii-session-nomade-client-lourd) | `feature/poc-lps-web` | client lourd Electron (architecture mixte), facultatif |
+
 ### Session nomade
 
 | Règle | Paramètre (`sessionNomade`) | Essai | Cible |
@@ -185,7 +192,11 @@ restent sur le serveur.
 
 ## Démarrage en local
 
-Prérequis : Node.js 22 ou plus, proxy EDC PSC démarré sur `http://localhost:8080` (avec la route `/userinfo`).
+Prérequis : Node.js 22 ou plus, et le proxy EDC PSC de la branche
+[`feature/proxy-dmp-desir-auth-appli`](https://github.com/ansforge/psc-edc-proxy-esante/tree/feature/proxy-dmp-desir-auth-appli)
+compilé et démarré sur `http://localhost:8080` (`mvn -B package "-Dlicense.skip=true"`, puis `start-proxy.ps1`), avec
+l'appli déclarée dans sa configuration : `proxy-auth.applications.lps-poc-web`, clé publique `config/app-key.pub.pem`
+(voir « Authentification de l'appli auprès du proxy »).
 
 ```powershell
 copy config\config.example.yml config\config.yml   # puis adapter (sessionSecret, client_id, LPS…)
