@@ -16,7 +16,15 @@ import { SessionsNomades } from '../src/nomade.js';
 import { contexteProfessionnel, listActivites } from '../src/psc/professionnel.js';
 import { createRequire } from 'node:module';
 
-const { connecter } = createRequire(import.meta.url)('../client-lourd/src/protocole.js');
+import fs from 'node:fs';
+
+// Module de protocole du client lourd (dépôt séparé deii-session-nomade-client-lourd) : CLIENT_LOURD_DIR,
+// sinon dépôt voisin ; le test d'interopérabilité est sauté s'il est absent.
+const DOSSIERS_CLIENT = [process.env.CLIENT_LOURD_DIR, '../../deii-session-nomade-client-lourd', '../client-lourd']
+  .filter(Boolean)
+  .map((d) => path.resolve(path.dirname(fileURLToPath(import.meta.url)), d, 'src/protocole.js'));
+const MODULE_CLIENT = DOSSIERS_CLIENT.find((p) => fs.existsSync(p));
+const { connecter } = MODULE_CLIENT ? createRequire(import.meta.url)(MODULE_CLIENT) : {};
 
 const MIN = 60000;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -374,7 +382,7 @@ test('mode nomade (changement d\'utilisateur) : la session déjà ouverte du nav
   }
 });
 
-test('interopérabilité : module du client lourd (client-lourd/src/protocole.js) avec le serveur', async () => {
+test('interopérabilité : module du client lourd (src/protocole.js) avec le serveur', { skip: MODULE_CLIENT ? false : 'module du client lourd absent (CLIENT_LOURD_DIR)' }, async () => {
   const t = await demarrer();
   try {
     // Navigateur simulé : ouvre l'URL du client, se connecte (PSC simulé), autorise, suit le retour local

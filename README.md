@@ -160,7 +160,7 @@ cookies et joue le rôle d'un poste.
 
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)
 
-Un client lourd de démonstration (Electron) est fourni dans [client-lourd/](client-lourd/README.md).
+Un client lourd de démonstration (Electron) est fourni dans un dépôt séparé : [deii-session-nomade-client-lourd](https://github.com/ansforge/deii-session-nomade-client-lourd).
 L'authentification (PSC, MIE de la session nomade, accès hors PSC) se fait **dans le navigateur
 système** ; le client reçoit un code sur son adresse locale `127.0.0.1` et l'échange avec PKCE contre
 un **jeton poste**. Le client devient un **poste de la session nomade** (mode « client ») : verrouillage,
