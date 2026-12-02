@@ -1,0 +1,37 @@
+# Déploiement Docker du POC : proxy EDC PSC + appli, à partir des images publiées sur ghcr.io.
+# Préparer d'abord le dossier config/ (voir deploiement/README.md) ; aucun secret dans les images.
+#   docker compose up -d
+#   Appli : http://localhost:3000   Proxy : http://localhost:8080
+name: poc-session-nomade
+
+services:
+  proxy:
+    image: ${IMAGE_PROXY:-ghcr.io/ansforge/psc-edc-proxy-esante:feature-proxy-dmp-desir-auth-appli}
+    ports:
+      - "8080:8080"
+    environment:
+      LOG_LEVEL: INFO
+      USE_SYSTEM_CA_CERTS: "1"           # importe les AC de /certificates (IGC-Santé)
+    volumes:
+      - ./config/proxy/application.yml:/usr/app/config/application.yml:ro
+      - ./config/proxy/client-psc.p12:/usr/app/config/client-psc.p12:ro          # certificat du client PSC
+      - ./config/appli/app-key.pub.pem:/usr/app/config/lps-poc-web.pub.pem:ro    # clé publique de l'appli
+      - ./config/certificates:/certificates:ro
+    restart: unless-stopped
+
+  appli:
+    image: ${IMAGE_APPLI:-ghcr.io/ansforge/deii-lgo-session-nomade-web:feature-poc-lps-web}
+    depends_on:
+      - proxy
+    ports:
+      - "3000:3000"
+    environment:
+      CONFIG_FILE: /usr/app/config/config.yml
+      PROXY_URL: http://proxy:8080              # appels serveur -> proxy, dans le réseau Docker
+      PROXY_PUBLIC_URL: http://localhost:8080   # proxy vu par le navigateur
+      APP_PUBLIC_URL: http://localhost:3000     # appli vue par le navigateur (WebAuthn : localhost ou HTTPS)
+      DATA_DIR: /usr/app/data
+    volumes:
+      - ./config/appli:/usr/app/config          # config.yml, app-key.pem, app-key.pub.pem
+      - ./data:/usr/app/data                    # base SQLite : comptes, MIE, sessions nomades
+    restart: unless-stopped

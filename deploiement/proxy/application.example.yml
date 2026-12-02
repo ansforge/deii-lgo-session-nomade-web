@@ -1,0 +1,70 @@
+# Configuration du proxy EDC PSC pour le déploiement Docker (deploiement/docker-compose.yml).
+# Copier en config/proxy/application.yml et adapter : client PSC, mot de passe du certificat, routes.
+# Environnements de test : PSC BAS, DMP dev1, DESIR qualification.
+
+server:
+  port: 8080
+
+spring:
+  session:
+    timeout: 14400  # 4 heures (en secondes)
+  cloud:
+    gateway:
+      # Ne pas transmettre aux API le cookie de session du proxy ni les en-têtes Forwarded / X-Forwarded-*
+      # (ajoutés par défaut par Spring Cloud Gateway) : la requête reçue par l'API reste celle du logiciel.
+      # Sans cela, DESIR (Ameli) répond OSB-382046.
+      default-filters:
+        - RemoveRequestHeader=Cookie
+      x-forwarded:
+        enabled: false
+      forwarded:
+        enabled: false
+      routes:
+        # DMP : /send/dmp/patients -> https://api-lps.dev1.dmp.gouv.fr/si-dmp-server/v2/services/patients
+        - id: dmp
+          uri: "https://api-lps.dev1.dmp.gouv.fr"
+          predicates:
+            - Path=/send/dmp/**
+          filters:
+            - RewritePath=/send/dmp(?<rest>/?.*), /si-dmp-server/v2/services$\{rest}
+          metadata:
+            token-exchange-endpoint: https://auth-lps.dev1.dmp.gouv.fr/api-lps/oauth/token
+            token-exchange-scope: API_LPS_DMP
+            token-exchange-subject-token-type: urn:ietf:params:oauth:token-type:jwt
+            token-exchange-subject-issuer: ""   # pas de subject_issuer
+            # Décommenter pour qu'un échec du token exchange DMP n'empêche pas le /connect :
+            # token-exchange-optional: "true"
+        # DESIR (Ameli) : /send/desir -> https://qualiflps-services-ps-tlsm.ameli.fr/lps
+        - id: desir
+          uri: "https://qualiflps-services-ps-tlsm.ameli.fr"
+          predicates:
+            - Path=/send/desir,/send/desir/**
+          filters:
+            - RewritePath=/send/desir(?<rest>/?.*), /lps$\{rest}
+          metadata:
+            token-exchange-endpoint: https://qualiflps-auth-services-ps-tlsm.ameli.fr/token-exchange
+            token-exchange-scope: all
+            token-exchange-subject-token-type: urn:ietf:params:oauth:token-type:jwt
+            token-exchange-subject-issuer: ""   # pas de subject_issuer
+
+# Applications autorisées à obtenir une session du proxy par code à usage unique : le proxy renvoie
+# ?code=…&state=… au lieu de proxy_session_id ; l'application l'échange (POST /session/exchange)
+# en s'authentifiant par un JWT signé avec sa clé privée (RFC 7523).
+proxy-auth:
+  audience: psc-edc-proxy
+  code-ttl-seconds: 30
+  # false : un retour postAuthRedirect sans appId (proxy_session_id dans l'URL) est refusé
+  allow-session-id-in-redirect: false
+  applications:
+    lps-poc-web:
+      public-key-file: "/usr/app/config/lps-poc-web.pub.pem"   # clé publique de l'appli (config/appli/app-key.pub.pem, montée par docker-compose)
+
+psc:
+  discoveryURL: https://auth.bas.psc.esante.gouv.fr/auth/realms/esante-wallet/.well-known/wallet-openid-configuration
+  clients:
+    # Votre client PSC (même valeur que proxy.clientId dans config/appli/config.yml). Son redirect_uri
+    # http://localhost:8080/callback doit être déclaré chez PSC ; certificat IGC-Santé du client (mTLS).
+    mon-client-psc:
+      type: MTLS
+      file: /usr/app/config/client-psc.p12
+      secret: CHANGE_ME_mot_de_passe_du_p12

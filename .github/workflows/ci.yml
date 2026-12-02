@@ -62,3 +62,49 @@ jobs:
           docker push "${IMAGE}:${BRANCHE}"
           docker push "${IMAGE}:${COURT}"
           echo "Publiée : ${IMAGE}:${BRANCHE} et ${IMAGE}:${COURT}" >> "$GITHUB_STEP_SUMMARY"
+
+  # Démarrage réel de deploiement/docker-compose.yml (proxy publié + image de l'appli construite ici),
+  # avec une configuration factice : vérifie que les deux services démarrent et répondent.
+  compose:
+    runs-on: ubuntu-latest
+    needs: tests
+    defaults:
+      run:
+        working-directory: deploiement
+    env:
+      IMAGE_APPLI: appli-ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build appli image
+        run: docker buildx build .. --load --tag appli-ci
+      - name: Configuration factice
+        run: |
+          mkdir -p config/proxy config/appli config/certificates data
+          cp proxy/application.example.yml config/proxy/application.yml
+          head -c 64 /dev/urandom > config/proxy/client-psc.p12   # lu seulement à la première connexion PSC
+          cp ../config/config.example.yml config/appli/config.yml
+          sed -i "s/^\(\s*clientId:\).*/\1 mon-client-psc/" config/appli/config.yml
+          sed -i "s/CHANGE_ME_valeur_aleatoire_longue/ci-$(openssl rand -hex 16)/" config/appli/config.yml
+          chmod -R a+rwX config/appli data
+      - name: Clé de l'appli (comme dans le README)
+        run: |
+          docker compose run --rm --no-deps appli node -e "import('./src/cleApplication.js').then((m) => new m.CleApplication('/usr/app/config/app-key.pem'))"
+          test -s config/appli/app-key.pem && test -s config/appli/app-key.pub.pem
+      - name: Démarrage
+        run: docker compose up -d
+      - name: Proxy et appli répondent
+        run: |
+          for i in $(seq 1 60); do
+            p=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/check/alive || true)
+            a=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ || true)
+            echo "proxy $p, appli $a"
+            if [ "$p" = 200 ] && [ "$a" = 200 ]; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Journaux
+        if: always()
+        run: docker compose logs --no-color | tail -n 120
+      - name: Arrêt
+        if: always()
+        run: docker compose down

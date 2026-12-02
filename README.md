@@ -210,13 +210,23 @@ Tests unitaires (construction et lecture des messages SOAP) : `npm test`.
 
 ## Docker
 
-```powershell
-docker compose up --build
+**Déploiement complet (proxy + appli)** à partir des images publiées sur `ghcr.io` : voir
+[deploiement/README.md](deploiement/README.md) (configuration et certificats montés en volume, clé de l'appli,
+points d'attention : client PSC propre à chaque déploiement, HTTPS obligatoire pour WebAuthn hors `localhost`,
+une seule instance du proxy).
+
+```bash
+cd deploiement
+docker compose up -d     # après avoir préparé deploiement/config/
 ```
 
-`config/config.yml` est monté en volume. Le conteneur joint le proxy du poste par
-`http://host.docker.internal:8080` (variable `PROXY_URL`) ; le navigateur continue d'utiliser
-`http://localhost:8080` (`proxy.publicUrl`).
+**Appli seule, construite localement**, avec le proxy lancé sur le poste : `docker compose up --build` à la
+racine. `config/config.yml` est monté en volume ; le conteneur joint le proxy par
+`http://host.docker.internal:8080` (variable `PROXY_URL`) et le navigateur par `http://localhost:8080`.
+
+La CI (GitHub Actions) exécute les tests, construit et publie l'image à chaque push sur une branche, et
+démarre `deploiement/docker-compose.yml` avec une configuration factice pour vérifier que les deux services
+répondent.
 
 ## Fonctionnement
 
