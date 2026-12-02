@@ -91,9 +91,11 @@ app.use('/contexte', contexteRouter({ cfg, nomade }));
 app.use('/poste', posteRouter({ cfg, clients: clientsLourds, nomade, proxy, acces: accesHorsPsc, fido, comptes }));
 
 // Fins de session (et fermeture de la session du proxy) même sans requête des postes
+// et renouvellement des jetons (PSC, API) des sessions actives
 setInterval(() => {
   nomade.balayer();
   clientsLourds.purger();
+  nomade.rafraichir().catch((e) => console.warn('[nomade] rafraîchissement :', e.message));
 }, 15000).unref();
 
 app.use((req, res) => res.status(404).render('error', { titre: 'Page introuvable', message: req.path }));
@@ -126,7 +128,8 @@ app.listen(cfg.app.port, () => {
   }
   console.log(
     `Session nomade : durée max ${nomade.dureeMaxMs / 60000} min, fin après ${nomade.inactiviteMs / 60000} min d'inactivité, ` +
-      `verrouillage d'un poste après ${nomade.verrouillageMs / 60000} min`
+      `verrouillage d'un poste après ${nomade.verrouillageMs / 60000} min, ` +
+      `jetons PSC et API renouvelés toutes les ${nomade.rafraichissementMs / 60000} min si activité`
   );
   console.log(
     accesHorsPsc.actif

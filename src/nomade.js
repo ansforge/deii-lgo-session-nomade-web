@@ -9,6 +9,12 @@ import crypto from 'node:crypto';
  *  - un poste inactif depuis `verrouillage` (10 min ; 3 min pour l'essai) alors qu'un autre poste a
  *    été utilisé plus récemment est verrouillé ; il se déverrouille avec le MIE.
  * À la fin de la session nomade, la session du proxy est fermée (/disconnect).
+ *
+ * Rafraîchissement proactif (`rafraichissementMinutes`, 20 min) : tant que la session nomade a de l'activité,
+ * le balayage fait appeler /refresh par le proxy, qui renouvelle le jeton PSC et refait les token exchanges.
+ * La session PSC (30 min d'inactivité) reste ainsi vivante, et les jetons d'API (DESIR 1 h, DMP 2 h) sont
+ * renouvelés avant leur expiration. Sans activité, rien n'est rafraîchi : PSC expire avec la session nomade.
+ * Rafraîchissement refusé (session PSC expirée) : fin de la session nomade, motif psc_expiree.
  */
 
 export const MOTIFS = {
@@ -18,13 +24,14 @@ export const MOTIFS = {
   nouvelle_connexion: 'nouvelle connexion Pro Santé Connect',
   poste_quitte: 'vous avez quitté la session sur ce poste',
   inconnue: 'session introuvable',
+  psc_expiree: 'session Pro Santé Connect expirée (jetons non renouvelables)',
 };
 
 const id = () => crypto.randomBytes(18).toString('base64url');
 
 export class SessionsNomades {
   /**
-   * @param {object} opts.proxy  ProxyClient (disconnect)
+   * @param {object} opts.proxy  ProxyClient (disconnect, refresh)
    * @param {() => number} [opts.now] horloge (tests)
    */
   constructor(db, cfg, { proxy, now = Date.now } = {}) {
@@ -35,6 +42,8 @@ export class SessionsNomades {
     this.dureeMaxMs = (s.dureeMaxMinutes ?? 240) * 60000;
     this.inactiviteMs = (s.inactiviteMinutes ?? 30) * 60000;
     this.verrouillageMs = (s.verrouillageMinutes ?? 10) * 60000;
+    this.rafraichissementMs = (s.rafraichissementMinutes ?? 20) * 60000;
+    this.enRafraichissement = new Set(); // un seul /refresh à la fois par session
   }
 
   session(nomadId) {
@@ -64,10 +73,10 @@ export class SessionsNomades {
     this.db
       .prepare(
         `INSERT INTO nomad_sessions (id, user_id, proxy_session_id, national_id, userinfo, choix_activite, choix_lieu_requis,
-           cree_le, expire_le, derniere_activite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           cree_le, expire_le, derniere_activite, dernier_rafraichissement) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(nomadId, userId, proxySessionId, nationalId, JSON.stringify(userinfo), JSON.stringify(choixActivite ?? null),
-        choixLieuRequis ? 1 : 0, t, t + this.dureeMaxMs, t);
+        choixLieuRequis ? 1 : 0, t, t + this.dureeMaxMs, t, t); // jetons obtenus à la connexion
     return { nomadId, posteId: this.ajouterPoste(nomadId, libellePoste, 'psc') };
   }
 
@@ -163,6 +172,58 @@ export class SessionsNomades {
   /** Passage périodique : fins et verrouillages même sans requête des postes. */
   balayer() {
     for (const { id: nomadId } of this.db.prepare("SELECT id FROM nomad_sessions WHERE statut = 'active'").all()) this.evaluer(nomadId);
+  }
+
+  /**
+   * Sessions actives dont les jetons sont à renouveler : dernier rafraîchissement plus ancien que
+   * `rafraichissementMinutes` et activité réelle depuis ce rafraîchissement.
+   */
+  aRafraichir() {
+    const t = this.now();
+    return this.db
+      .prepare(
+        `SELECT id, proxy_session_id FROM nomad_sessions WHERE statut = 'active'
+           AND ? - COALESCE(dernier_rafraichissement, cree_le) >= ?
+           AND derniere_activite > COALESCE(dernier_rafraichissement, cree_le)`
+      )
+      .all(t, this.rafraichissementMs);
+  }
+
+  /**
+   * Rafraîchissement proactif (appelé par le balayage) : /refresh du proxy pour chaque session à renouveler.
+   * 200 : horodatage mis à jour ; 4xx : session PSC expirée, fin de la session nomade ; autre erreur
+   * (réseau, 5xx) : nouvel essai au balayage suivant.
+   * @returns {Promise<{rafraichies: number, terminees: number, echecs: number}>}
+   */
+  async rafraichir() {
+    const bilan = { rafraichies: 0, terminees: 0, echecs: 0 };
+    if (!this.proxy?.refresh) return bilan;
+    for (const n of this.aRafraichir()) {
+      if (this.enRafraichissement.has(n.id)) continue;
+      if (this.evaluer(n.id)?.statut !== 'active') continue; // terminée entre-temps (inactivité, 4 h)
+      this.enRafraichissement.add(n.id);
+      try {
+        const r = await this.proxy.refresh(n.proxy_session_id);
+        if (r.status === 200) {
+          this.db.prepare('UPDATE nomad_sessions SET dernier_rafraichissement = ? WHERE id = ?').run(this.now(), n.id);
+          console.log('[nomade] jetons renouvelés (PSC et API) par /refresh');
+          bilan.rafraichies++;
+        } else if (r.status >= 400 && r.status < 500) {
+          console.log(`[nomade] /refresh refusé (HTTP ${r.status}) : session PSC expirée`);
+          this.terminer(n.id, 'psc_expiree');
+          bilan.terminees++;
+        } else {
+          console.warn(`[nomade] /refresh en échec (HTTP ${r.status}) : nouvel essai au prochain balayage`);
+          bilan.echecs++;
+        }
+      } catch (e) {
+        console.warn('[nomade] /refresh en échec :', e.message);
+        bilan.echecs++;
+      } finally {
+        this.enRafraichissement.delete(n.id);
+      }
+    }
+    return bilan;
   }
 }
 

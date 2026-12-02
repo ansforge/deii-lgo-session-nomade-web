@@ -212,3 +212,73 @@ test('changer d\'utilisateur sur un poste actif : le MIE décide', async () => {
   assert.equal(nomade.etat(sessionA, poste2).statut, 'active', 'la session de A continue sur son autre poste');
   assert.ok(!nomade.etat(sessionA, poste2).postes.some((p) => p.id === poste1), 'le poste a quitté la session de A');
 });
+
+/** Contexte avec un faux proxy qui répond à /refresh avec les statuts donnés, dans l'ordre. */
+async function contexteRefresh(statuts, s = {}) {
+  const db = openDb(':memory:');
+  const comptes = new Comptes(db);
+  const { compte } = await comptes.creer({ login: 'doc', motDePasse: 'motdepasse-long-1', confirmation: 'motdepasse-long-1', rpps: '99700506928' });
+  const horloge = { t: 1_000_000_000_000 };
+  const appels = { refresh: [], disconnect: [] };
+  const proxy = {
+    disconnect: async (id) => appels.disconnect.push(id),
+    refresh: async (id) => { appels.refresh.push(id); return { status: statuts.shift() ?? 200 }; },
+  };
+  const nomade = new SessionsNomades(db, { sessionNomade: { ...cfg.sessionNomade, inactiviteMinutes: 30, rafraichissementMinutes: 20, ...s } }, { proxy, now: () => horloge.t });
+  const { nomadId, posteId } = nomade.creer({ userId: compte.id, proxySessionId: 'proxy-1', nationalId: '899700506928', userinfo: {}, choixActivite: { key: 'k' }, libellePoste: 'Edge · Windows' });
+  return { db, nomade, nomadId, posteId, appels, avancer: (ms) => (horloge.t += ms) };
+}
+
+test('rafraîchissement : pas avant 20 min ; après 20 min avec activité, /refresh et horodatage mis à jour', async () => {
+  const { nomade, nomadId, posteId, appels, avancer } = await contexteRefresh([200]);
+  avancer(10 * MIN); nomade.activite(nomadId, posteId);
+  assert.deepEqual(await nomade.rafraichir(), { rafraichies: 0, terminees: 0, echecs: 0 }, 'moins de 20 min');
+  avancer(10 * MIN);
+  assert.deepEqual(await nomade.rafraichir(), { rafraichies: 1, terminees: 0, echecs: 0 });
+  assert.deepEqual(appels.refresh, ['proxy-1']);
+  assert.equal(nomade.session(nomadId).dernier_rafraichissement, 1_000_000_000_000 + 20 * MIN);
+  assert.equal((await nomade.rafraichir()).rafraichies, 0, 'rien de plus tant que 20 min ne sont pas écoulées');
+});
+
+test('rafraîchissement : sans activité depuis le dernier, rien (PSC expire avec la session nomade)', async () => {
+  const { nomade, appels, avancer } = await contexteRefresh([200]);
+  avancer(25 * MIN);
+  assert.equal((await nomade.rafraichir()).rafraichies, 0);
+  assert.equal(appels.refresh.length, 0);
+});
+
+test('rafraîchissement refusé (4xx) : fin de la session nomade, motif psc_expiree, proxy fermé', async () => {
+  const { nomade, nomadId, posteId, appels, avancer } = await contexteRefresh([401]);
+  avancer(21 * MIN); nomade.activite(nomadId, posteId);
+  assert.equal((await nomade.rafraichir()).terminees, 1);
+  const n = nomade.session(nomadId);
+  assert.equal(n.statut, 'terminee');
+  assert.equal(n.motif_fin, 'psc_expiree');
+  assert.deepEqual(appels.disconnect, ['proxy-1']);
+});
+
+test('rafraîchissement en échec (5xx, réseau) : session conservée, nouvel essai au balayage suivant', async () => {
+  const { nomade, nomadId, posteId, appels, avancer } = await contexteRefresh([503, 200]);
+  avancer(21 * MIN); nomade.activite(nomadId, posteId);
+  assert.equal((await nomade.rafraichir()).echecs, 1);
+  assert.equal(nomade.session(nomadId).statut, 'active');
+  assert.equal((await nomade.rafraichir()).rafraichies, 1, 'nouvel essai');
+  assert.equal(appels.refresh.length, 2);
+});
+
+test('rafraîchissement : base créée avant la colonne dernier_rafraichissement (migration)', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const os = await import('node:os');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const fichier = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lps-')), 'ancienne.db');
+  const ancienne = new DatabaseSync(fichier);
+  ancienne.exec(`CREATE TABLE nomad_sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, proxy_session_id TEXT NOT NULL,
+    national_id TEXT, userinfo TEXT NOT NULL, choix_activite TEXT, choix_lieu_requis INTEGER NOT NULL DEFAULT 0,
+    cree_le INTEGER NOT NULL, expire_le INTEGER NOT NULL, derniere_activite INTEGER NOT NULL,
+    statut TEXT NOT NULL DEFAULT 'active', motif_fin TEXT, termine_le INTEGER)`);
+  ancienne.close();
+  const db = openDb(fichier);
+  assert.ok(db.prepare('PRAGMA table_info(nomad_sessions)').all().some((c) => c.name === 'dernier_rafraichissement'));
+  db.close();
+});

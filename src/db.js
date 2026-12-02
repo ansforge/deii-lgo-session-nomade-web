@@ -50,6 +50,7 @@ export function openDb(file) {
       cree_le            INTEGER NOT NULL,
       expire_le          INTEGER NOT NULL,   -- cree_le + durée maximale
       derniere_activite  INTEGER NOT NULL,   -- tous postes confondus
+      dernier_rafraichissement INTEGER,      -- dernier /refresh du proxy (jetons PSC et d'API renouvelés)
       statut             TEXT NOT NULL DEFAULT 'active',  -- active | terminee
       motif_fin          TEXT,
       termine_le         INTEGER
@@ -70,5 +71,8 @@ export function openDb(file) {
     );
     CREATE INDEX IF NOT EXISTS postes_nomad ON postes(nomad_id, statut);
   `);
+  // Bases créées avant le rafraîchissement proactif : colonne ajoutée
+  const colonnes = db.prepare('PRAGMA table_info(nomad_sessions)').all().map((c) => c.name);
+  if (!colonnes.includes('dernier_rafraichissement')) db.exec('ALTER TABLE nomad_sessions ADD COLUMN dernier_rafraichissement INTEGER');
   return db;
 }

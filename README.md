@@ -28,7 +28,19 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 | Fin sur tous les postes, au plus tard | `dureeMaxMinutes` | 240 | 240 |
 | Fin sur tous les postes sans activité nulle part | `inactiviteMinutes` | 5 | 30 |
 | Verrouillage d'un poste inactif pendant qu'un autre poste est utilisé | `verrouillageMinutes` | 3 | 10 |
+| Renouvellement des jetons PSC et API d'une session active (`/refresh` du proxy) | `rafraichissementMinutes` | 20 | 20 |
 
+- **Renouvellement des jetons** : mesuré sur les environnements de test, l'access token PSC dure 2 min, la
+  session PSC expire après **30 min sans rafraîchissement** (`refresh_expires_in` 1800 s) et au bout de 4 h ;
+  les jetons d'API durent **1 h (DESIR)** et **2 h (DMP)**. Le proxy ne les renouvelle pas seul : seul
+  `POST /refresh` renouvelle le jeton PSC et refait les token exchanges. Le balayage (15 s) appelle donc
+  `/refresh` pour chaque session nomade active dont le dernier rafraîchissement date de plus de
+  `rafraichissementMinutes` **et** qui a eu une activité depuis : la session PSC suit l'activité réelle et les
+  jetons d'API sont renouvelés avant leur expiration. Sans activité, rien n'est rafraîchi (PSC expire avec la
+  session nomade). Refus (4xx) : fin de la session nomade, motif « session Pro Santé Connect expirée » ;
+  erreur réseau ou 5xx : nouvel essai au balayage suivant. Filet de sécurité : un `/send` en 401 déclenche
+  `/refresh` puis un seul nouvel essai. Colonne `nomad_sessions.dernier_rafraichissement` (ajoutée
+  automatiquement aux bases existantes).
 - Base : tables `nomad_sessions` (session proxy, userinfo, lieu choisi, échéances) et `postes`.
 - Reprise et déverrouillage : WebAuthn `userVerification: discouraged` (simple contact, sans PIN).
   L'appli fournit la liste des MIE acceptés (`allowCredentials`) : MIE des comptes ayant une session

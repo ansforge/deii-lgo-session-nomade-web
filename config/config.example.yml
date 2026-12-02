@@ -55,6 +55,9 @@ sessionNomade:
   verrouillageMinutes: 3      # poste inactif pendant qu'un autre poste est utilisé : verrouillé
   heartbeatSecondes: 20       # signal d'activité du navigateur, au plus toutes les N s
   pollingSecondes: 10         # consultation de l'état par le navigateur
+  # Renouvellement des jetons (/refresh du proxy) d'une session active, au plus tard toutes les N min :
+  # garde la session PSC vivante (30 min d'inactivité) et renouvelle les jetons DESIR (1 h) et DMP (2 h)
+  rafraichissementMinutes: 20
   # Reprise et déverrouillage avec le MIE : simple présence, sans code PIN
   userVerification: discouraged
 

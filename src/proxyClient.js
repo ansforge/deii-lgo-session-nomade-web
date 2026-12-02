@@ -97,11 +97,16 @@ export class ProxyClient {
     return { status: res.status, contentType: res.headers.get('content-type') || '', body: text, buffer, durationMs };
   }
 
+  /** Renouvelle le jeton PSC et refait les token exchanges des API (jetons DMP, DESIR). */
+  refresh(proxySessionId) {
+    return this.#call('POST', '/refresh', proxySessionId);
+  }
+
   /** Userinfo PSC ; en cas de 401 (access token expiré), /refresh puis nouvel essai. */
   async userinfo(proxySessionId) {
     let r = await this.#call('GET', '/userinfo', proxySessionId);
     if (r.status === 401) {
-      const refresh = await this.#call('POST', '/refresh', proxySessionId);
+      const refresh = await this.refresh(proxySessionId);
       if (refresh.status === 200) r = await this.#call('GET', '/userinfo', proxySessionId);
     }
     if (r.status !== 200) {
@@ -110,12 +115,23 @@ export class ProxyClient {
     return JSON.parse(r.body);
   }
 
-  /** Envoi d'une requête SOAP 1.2 vers une route /send/... du proxy. */
-  sendSoap(proxySessionId, path, xml, action) {
-    return this.#call('POST', path, proxySessionId, {
-      body: xml,
-      headers: { 'Content-Type': `application/soap+xml;charset=UTF-8;action="${action}"` },
-    });
+  /**
+   * Envoi d'une requête SOAP 1.2 vers une route /send/... du proxy. Filet de sécurité : en cas de 401 (jeton
+   * d'API ou session expirés), /refresh puis un seul nouvel essai ; le rafraîchissement proactif de la
+   * session nomade évite en principe ce cas.
+   */
+  async sendSoap(proxySessionId, path, xml, action) {
+    const envoyer = () =>
+      this.#call('POST', path, proxySessionId, {
+        body: xml,
+        headers: { 'Content-Type': `application/soap+xml;charset=UTF-8;action="${action}"` },
+      });
+    const r = await envoyer();
+    if (r.status !== 401) return r;
+    const refresh = await this.refresh(proxySessionId);
+    if (refresh.status !== 200) return r;
+    console.log(`[proxy] ${path} : 401, jetons renouvelés par /refresh, nouvel essai`);
+    return { ...(await envoyer()), rafraichi: true };
   }
 
   async disconnect(proxySessionId) {
