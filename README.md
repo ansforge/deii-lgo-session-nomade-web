@@ -80,6 +80,13 @@ cookies et joue le rôle d'un poste.
 
 - Base SQLite `data/lps-poc.db` (module `node:sqlite`, Node ≥ 22.13) : comptes et clés FIDO.
 - Mots de passe : empreinte scrypt salée ; 5 échecs par login bloquent 5 minutes.
+- Mot de passe oublié (administration locale, l'appli peut rester démarrée) : compte, RPPS et MIE
+  enrôlés sont conservés.
+
+  ```powershell
+  node scripts/mot-de-passe.js            # liste des comptes (login, RPPS, nom)
+  node scripts/mot-de-passe.js <login>    # nouveau mot de passe, saisi deux fois sans écho (12 caractères au moins)
+  ```
 - WebAuthn (`@simplewebauthn/server`) : clé externe (`cross-platform`), découvrable si possible,
   `userHandle` = identifiant national (8 + RPPS). `rpId` = domaine de l'appli (`localhost` en local).
 - La MIE porte deux credentials distincts (appli et PSC) : l'enrôlement PSC est **déclaratif**.

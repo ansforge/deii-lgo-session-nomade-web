@@ -62,6 +62,15 @@ export class Comptes {
     return publier(row);
   }
 
+  /** Remplace le mot de passe d'un compte (administration locale). Retourne { compte } ou { erreur }. */
+  async changerMotDePasse(login, motDePasse) {
+    const compte = this.parLogin((login || '').trim());
+    if (!compte) return { erreur: `Compte inconnu : ${login}` };
+    if ((motDePasse || '').length < MOT_DE_PASSE_MIN) return { erreur: `${MOT_DE_PASSE_MIN} caractères au minimum` };
+    this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(motDePasse), compte.id);
+    return { compte };
+  }
+
   parId(id) {
     return publier(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id));
   }

@@ -19,6 +19,18 @@ test('mot de passe : empreinte scrypt salée, vérification', async () => {
   assert.ok(!(await verifyPassword('autre', h1)));
 });
 
+test('changement de mot de passe : ancien refusé, nouveau accepté, MIE conservés', async () => {
+  const { db, comptes } = nouveau();
+  const { compte } = await comptes.creer(valide);
+  db.prepare("INSERT INTO fido_credentials (id, user_id, public_key, cree_le) VALUES ('cred-1', ?, 'cle', '')").run(compte.id);
+  assert.match((await comptes.changerMotDePasse('dr.doc', 'court')).erreur, /caractères/);
+  assert.match((await comptes.changerMotDePasse('inconnu', 'nouveau-mot-de-passe')).erreur, /inconnu/);
+  assert.ok((await comptes.changerMotDePasse('dr.doc', 'nouveau-mot-de-passe')).compte);
+  assert.equal(await comptes.authentifier('dr.doc', valide.motDePasse), null);
+  assert.equal((await comptes.authentifier('dr.doc', 'nouveau-mot-de-passe')).id, compte.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM fido_credentials WHERE user_id = ?').get(compte.id).n, 1);
+});
+
 test('identifiant national <-> RPPS', () => {
   assert.equal(nationalIdDuRpps('99700506928'), '899700506928');
   assert.equal(rppsDuNationalId('899700506928'), '99700506928');
