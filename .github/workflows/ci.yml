@@ -11,14 +11,14 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Module de protocole du client lourd pour le test d'interopérabilité (dépôt public séparé)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ansforge/deii-session-nomade-client-lourd
           ref: feature/poc-lps-web
           path: client-lourd-ref
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -37,7 +37,7 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tags
         run: |
           echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
@@ -74,7 +74,7 @@ jobs:
     env:
       IMAGE_APPLI: appli-ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build appli image
         run: docker buildx build .. --load --tag appli-ci
       - name: Configuration factice
@@ -90,6 +90,14 @@ jobs:
         run: |
           docker compose run --rm --no-deps appli node -e "import('./src/cleApplication.js').then((m) => new m.CleApplication('/usr/app/config/app-key.pem'))"
           test -s config/appli/app-key.pem && test -s config/appli/app-key.pub.pem
+      - name: Téléchargement de l'image du proxy (avec nouvelles tentatives)
+        run: |
+          # ghcr.io coupe parfois une requête (EOF) : trois essais avant d'échouer
+          for i in 1 2 3; do
+            docker compose pull proxy && exit 0
+            echo "échec du téléchargement ($i/3), nouvel essai dans 10 s"; sleep 10
+          done
+          exit 1
       - name: Démarrage
         run: docker compose up -d
       - name: Proxy et appli répondent
