@@ -16,17 +16,23 @@
 <dialog id="nomade-changer" class="modale modale-nomade">
   <h2>👥 Changer d'utilisateur</h2>
   <p>Un autre professionnel prend ce poste. La session de <strong><%= nomade.titulaire %></strong> continue sur ses
-    autres postes ; s'il n'en a pas d'autre, il la reprendra avec son MIE tant qu'elle n'a pas expiré.</p>
-  <ul class="choix-mie">
-    <li>vous êtes <strong>déjà connecté aujourd'hui</strong> sur un autre poste : présentez votre MIE (simple contact,
-      sans code PIN), ce poste passe sur votre session ;</li>
-    <li>vous <strong>n'êtes pas encore connecté</strong> : connectez-vous avec Pro Santé Connect.</li>
-  </ul>
+    autres postes ; s'il n'en a pas d'autre, il la reprendra avec sa clé de sécurité tant qu'elle n'a pas expiré.</p>
+  <p>Présentez votre clé de sécurité (simple contact, sans code PIN) : si vous êtes <strong>déjà connecté aujourd'hui</strong>
+    sur un autre poste, ce poste passe sur votre session ; sinon, la connexion continue avec Pro Santé Connect.</p>
   <div class="actions">
-    <button type="button" class="bouton" id="nomade-changer-mie">Présenter mon MIE</button>
-    <form method="post" action="/nomade/changer" class="inline"><button class="bouton secondaire">Se connecter avec Pro Santé Connect</button></form>
+    <button type="button" class="bouton" id="nomade-changer-mie">Me connecter avec ma clé de sécurité</button>
     <button type="button" class="lien" id="nomade-changer-annuler">Annuler</button>
   </div>
+  <%# Connexion PSC d'un nouvel utilisateur : le poste quitte d'abord la session du titulaire (POST /nomade/changer) %>
+  <div class="cle-inconnue" id="nomade-changer-inconnue" hidden>
+    <p class="alerte">Clé de sécurité non reconnue par l'appli (ou demande annulée). Vous pouvez vous connecter avec
+      Pro Santé Connect (e-CPS, ou clé de sécurité enrôlée sur PSC), mais vous ne pourrez pas reprendre votre session
+      nomade sur un autre poste avec votre clé tant qu'elle n'est pas enrôlée dans l'appli (« Mon compte », une fois connecté).</p>
+    <form method="post" action="/nomade/changer"><button class="bouton-psc" title="S'identifier avec Pro Santé Connect">
+      <img src="/img/ProSanteConnect_COULEURS.svg" alt="S'identifier avec Pro Santé Connect" width="276" height="70"></button></form>
+  </div>
+  <form method="post" action="/nomade/changer" id="nomade-changer-psc" class="meta">Pas de clé de sécurité ?
+    <button class="lien">Se connecter avec l'e-CPS (Pro Santé Connect)</button></form>
   <p id="nomade-changer-statut" class="meta" role="status"></p>
 </dialog>
 
@@ -34,14 +40,14 @@
   <h2>🔒 Poste verrouillé</h2>
   <p>Session de <strong><%= nomade.titulaire %></strong>, inactive ici depuis <%= nomade.verrouillageMinutes %> min
     pendant qu'elle était utilisée sur un autre poste.</p>
-  <p><strong>Présentez votre MIE</strong> (simple contact, sans code PIN) :</p>
+  <p><strong>Présentez votre clé de sécurité</strong> (simple contact, sans code PIN) :</p>
   <ul class="choix-mie">
     <li>vous êtes <strong><%= nomade.titulaire %></strong> : le poste est déverrouillé ;</li>
     <li>vous êtes un autre professionnel déjà connecté sur un autre poste : ce poste passe sur votre session
       (celle de <%= nomade.titulaire %> continue sur ses autres postes).</li>
   </ul>
   <div class="actions">
-    <button type="button" class="bouton" id="nomade-deverrouiller">Présenter mon MIE</button>
+    <button type="button" class="bouton" id="nomade-deverrouiller">Présenter ma clé de sécurité</button>
     <form method="post" action="/nomade/quitter" class="inline"><button class="bouton secondaire" title="La session continue sur les autres postes">Quitter ce poste</button></form>
   </div>
   <p class="meta">Pas encore connecté aujourd'hui ? Quittez ce poste, puis connectez-vous avec Pro Santé Connect.</p>

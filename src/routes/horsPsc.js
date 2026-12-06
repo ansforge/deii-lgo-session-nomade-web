@@ -12,7 +12,7 @@ export function horsPscMiddleware(acces) {
   return (req, res, next) => {
     const etat = req.session.horsPsc;
     if (!etat) return next();
-    const motif = acces.evaluer(etat);
+    const motif = acces.actif ? acces.evaluer(etat) : 'desactive';
     if (motif) {
       delete req.session.horsPsc;
       delete req.session.compteId;
@@ -40,14 +40,14 @@ export function horsPscRouter({ comptes, fido, acces }) {
   const router = express.Router();
   router.use(express.json({ limit: '50kb' }));
   const limiteur = new LimiteurConnexion();
-  const inconnu = 'Compte inconnu ou sans MIE enrôlé.';
+  const inconnu = 'Compte inconnu ou sans clé de sécurité enrôlée.';
 
   router.use((req, res, next) => {
     if (!acces.actif) return res.status(404).json({ erreur: "L'accès hors Pro Santé Connect est désactivé." });
     next();
   });
 
-  // Options d'authentification : MIE du compte indiqué, ou clé découvrable si aucun login n'est saisi
+  // Options d'authentification : clé de sécurité du compte indiqué, ou clé découvrable si aucun login n'est saisi
   router.post('/options', async (req, res, next) => {
     try {
       const login = (req.body.login || '').trim();
@@ -83,7 +83,7 @@ export function horsPscRouter({ comptes, fido, acces }) {
       });
       if (!r) {
         if (d.login) limiteur.echec(d.login);
-        return res.status(401).json({ erreur: 'MIE non reconnu.' });
+        return res.status(401).json({ erreur: 'Clé de sécurité non reconnue.' });
       }
       if (d.login) limiteur.succes(d.login);
       const compte = comptes.parId(r.userId);
@@ -92,7 +92,7 @@ export function horsPscRouter({ comptes, fido, acces }) {
         if (err) return res.status(500).json({ erreur: err.message });
         req.session.compteId = compte.id;
         req.session.horsPsc = acces.ouvrir(r.credentialId);
-        console.log(`[hors PSC] accès par le MIE pour le compte ${compte.login} (sans les API PSC)`);
+        console.log(`[hors PSC] accès par la clé de sécurité pour le compte ${compte.login} (sans les API PSC)`);
         req.session.save(() => res.json({ ok: true }));
       });
     } catch (e) {

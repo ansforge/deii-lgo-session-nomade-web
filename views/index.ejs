@@ -2,7 +2,7 @@
 <% if (horsPsc && compte) { %>
   <section class="carte">
     <h1>Bonjour <%= [compte.prenom, compte.nom].filter(Boolean).join(' ') || compte.login %></h1>
-    <p class="meta">Accès hors Pro Santé Connect avec votre MIE (compte <strong><%= compte.login %></strong>,
+    <p class="meta">Accès hors Pro Santé Connect avec votre clé de sécurité (compte <strong><%= compte.login %></strong>,
       RPPS <%= compte.rpps %>).</p>
     <p>Parcours patient :</p>
     <ol class="etapes">
@@ -11,7 +11,7 @@
       <li>consultation du <strong>DMP</strong> avec l'INS qualifié — <em>indisponible hors PSC</em>.</li>
     </ol>
     <a class="bouton" href="/patient">Recevoir un patient</a>
-    <a class="bouton secondaire" href="/compte">Mon compte et mon MIE</a>
+    <a class="bouton secondaire" href="/compte">Mon compte et ma clé de sécurité</a>
   </section>
   <section class="carte centre">
     <h2>Pro Santé Connect de nouveau disponible ?</h2>
@@ -21,25 +21,19 @@
 <% } else if (!connecte) { %>
   <section class="carte centre">
     <h1>Bienvenue</h1>
-    <p>Connectez-vous avec votre e-CPS ou votre MIE FIDO. L'authentification passe par le proxy EDC PSC,
+    <p>Présentez votre clé de sécurité : si votre session nomade est en cours sur un autre poste, vous la reprenez
+      ici (simple contact, sans code PIN) ; sinon, la connexion continue avec Pro Santé Connect, par le proxy EDC PSC,
       qui réalise ensuite les token exchanges vers le DMP et DESIR (INSi).</p>
-    <%- include('partials/bouton-psc') %>
-  </section>
-  <section class="carte centre">
-    <h2>Reprendre ma session nomade</h2>
-    <p>Déjà connecté sur un autre poste ? Reprenez votre session ici avec votre MIE, sans repasser par
-      Pro Santé Connect (simple contact, sans code PIN).</p>
-    <button type="button" class="bouton" data-nomade-reprise>Reprendre ma session avec mon MIE</button>
-    <p id="fido-statut" class="meta" role="status"></p>
+    <%- include('partials/connexion-cle') %>
   </section>
   <% if (horsPscActif) { %>
   <section class="carte centre">
     <h2>Pro Santé Connect indisponible ?</h2>
-    <p>Accédez à l'appli avec votre MIE enrôlé et son code PIN, sans passer par PSC.
+    <p>Accédez à l'appli avec votre clé de sécurité enrôlée et son code PIN, sans passer par PSC.
       Les API INSi et DMP restent indisponibles jusqu'à votre prochaine connexion PSC.</p>
     <p><label>Login du compte (facultatif)
-      <input id="hors-psc-login" autocomplete="username" placeholder="laisser vide : le MIE propose le compte"></label></p>
-    <button type="button" class="bouton secondaire" data-hors-psc>Accès hors PSC avec mon MIE</button>
+      <input id="hors-psc-login" autocomplete="username" placeholder="laisser vide : la clé de sécurité propose le compte"></label></p>
+    <button type="button" class="bouton secondaire" data-hors-psc>Accès hors PSC avec ma clé de sécurité</button>
     <p id="hors-psc-statut" class="meta" role="status"></p>
   </section>
   <% } %>
@@ -48,10 +42,10 @@
     <% if (compte) { %>
       <h2>Compte <%= compte.login %></h2>
       <p>Vous êtes connecté par login et mot de passe : vous pouvez
-        <a href="/compte">enrôler votre MIE FIDO</a>. Les API INSi et DMP nécessitent la connexion Pro Santé Connect.</p>
+        <a href="/compte">enrôler votre clé de sécurité</a>. Les API INSi et DMP nécessitent la connexion Pro Santé Connect.</p>
     <% } else { %>
       <h2>Première utilisation (session nomade)</h2>
-      <p>Créez un compte rattaché à votre RPPS, puis enrôlez votre MIE FIDO dans l'appli et sur Pro Santé Connect.</p>
+      <p>Créez un compte rattaché à votre RPPS, puis enrôlez votre clé de sécurité dans l'appli et sur Pro Santé Connect.</p>
       <a class="bouton secondaire" href="/compte/inscription">Créer un compte</a>
       <a class="bouton secondaire" href="/compte/connexion">Connexion par login</a>
     <% } %>
@@ -67,7 +61,7 @@
       <li>consultation du <strong>DMP</strong> avec l'INS qualifié.</li>
     </ol>
     <a class="bouton" href="/patient">Recevoir un patient</a>
-    <% if (compte) { %><a class="bouton secondaire" href="/compte">Mon compte et mon MIE</a><% } %>
+    <% if (compte) { %><a class="bouton secondaire" href="/compte">Mon compte et ma clé de sécurité</a><% } %>
   </section>
 <% } %>
 <%- include('partials/footer') %>

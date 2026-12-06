@@ -14,6 +14,7 @@ import { SessionsNomades } from './nomade.js';
 import { CleApplication } from './cleApplication.js';
 import { nomadeMiddleware, nomadeRouter, verrouGate } from './routes/nomade.js';
 import { AccesHorsPsc } from './horsPsc.js';
+import { adminRouter } from './routes/admin.js';
 import { horsPscMiddleware, horsPscRouter } from './routes/horsPsc.js';
 import { ClientsLourds } from './clientLourd.js';
 import { jetonPosteMiddleware, retourDemandePoste, posteRouter } from './routes/poste.js';
@@ -29,7 +30,7 @@ const db = openDb(path.resolve(ROOT, cfg.app.dataDir || 'data', 'lps-poc.db'));
 const comptes = new Comptes(db);
 const fido = new Fido(db, cfg);
 const nomade = new SessionsNomades(db, cfg, { proxy });
-const accesHorsPsc = new AccesHorsPsc(cfg);
+const accesHorsPsc = new AccesHorsPsc(cfg, { db });
 const clientsLourds = new ClientsLourds(cfg);
 const app = express();
 
@@ -54,7 +55,7 @@ app.use(
 
 // Session nomade : recharge la session partagée, applique fin / verrouillage, note l'activité
 app.use(nomadeMiddleware(nomade, cfg));
-// Accès hors PSC (MIE) : fin après inactivité ou durée maximale
+// Accès hors PSC (clé de sécurité) : fin après inactivité ou durée maximale
 app.use(horsPscMiddleware(accesHorsPsc));
 
 // Données communes aux vues
@@ -85,6 +86,7 @@ app.use('/auth', authRouter({ cfg, proxy, comptes, nomade }));
 app.use('/compte', compteRouter({ cfg, comptes, fido }));
 app.use('/fido', fidoRouter({ comptes, fido }));
 app.use('/nomade', nomadeRouter({ cfg, comptes, fido, nomade }));
+app.use('/admin', adminRouter({ comptes, acces: accesHorsPsc }));
 app.use('/hors-psc', horsPscRouter({ comptes, fido, acces: accesHorsPsc }));
 app.use('/patient', patientRouter({ cfg, proxy }));
 app.use('/contexte', contexteRouter({ cfg, nomade }));
@@ -132,10 +134,11 @@ app.listen(cfg.app.port, () => {
       `jetons PSC et API renouvelés toutes les ${nomade.rafraichissementMs / 60000} min si activité`
   );
   console.log(
-    accesHorsPsc.actif
-      ? `Accès hors PSC (MIE, userVerification ${accesHorsPsc.userVerification}) : durée max ${accesHorsPsc.dureeMaxMs / 60000} min, ` +
+    !accesHorsPsc.autorise
+      ? 'Accès hors PSC : retiré par la configuration (accesHorsPsc.actif: false)'
+      : `Accès hors PSC (clé de sécurité, userVerification ${accesHorsPsc.userVerification}) : ` +
+          `${accesHorsPsc.actif ? 'ACTIVÉ' : 'désactivé'} par l'administrateur (page /admin) ; durée max ${accesHorsPsc.dureeMaxMs / 60000} min, ` +
           `fin après ${accesHorsPsc.inactiviteMs / 60000} min d'inactivité, sans les API PSC`
-      : 'Accès hors PSC : désactivé'
   );
   console.log(
     clientsLourds.actif

@@ -1,0 +1,13 @@
+<%# Bouton unique « Me connecter avec ma clé de sécurité » (public/js/webauthn.js, data-connexion-cle) :
+    session nomade en cours → reprise sur ce poste ; sinon → Pro Santé Connect ; clé inconnue de l'appli → bloc ci-dessous.
+    nouvelUtilisateur : changement d'utilisateur dans ce navigateur, PSC avec prompt=login %>
+<% const suffixe = locals.nouvelUtilisateur ? '?nouvel=1' : ''; %>
+<button type="button" class="bouton" data-connexion-cle data-psc="/auth/login<%= suffixe %>">Me connecter avec ma clé de sécurité</button>
+<p id="fido-statut" class="meta" role="status"></p>
+<div class="cle-inconnue" data-cle-inconnue hidden>
+  <p class="alerte">Clé de sécurité non reconnue par l'appli (ou demande annulée). Vous pouvez vous connecter avec
+    Pro Santé Connect (e-CPS, ou clé de sécurité enrôlée sur PSC), mais vous ne pourrez pas reprendre votre session
+    nomade sur un autre poste avec votre clé tant qu'elle n'est pas enrôlée dans l'appli (« Mon compte », une fois connecté).</p>
+  <%- include('bouton-psc', { nouvelUtilisateur: locals.nouvelUtilisateur }) %>
+</div>
+<p class="meta">Pas de clé de sécurité ? <a href="/auth/login<%= suffixe %>">Se connecter avec l'e-CPS (Pro Santé Connect)</a></p>

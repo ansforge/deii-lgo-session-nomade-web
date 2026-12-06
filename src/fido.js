@@ -6,8 +6,8 @@ import {
 } from '@simplewebauthn/server';
 
 /**
- * Enrôlement et vérification des MIE FIDO2 (WebAuthn) pour l'appli.
- * Le même MIE est enrôlé séparément sur le portail PSC : ce sont deux credentials distincts
+ * Enrôlement et vérification des clés de sécurité FIDO2 (WebAuthn) pour l'appli.
+ * La même clé de sécurité est enrôlée séparément sur le portail PSC : ce sont deux credentials distincts
  * (un par site), l'appli ne peut donc pas vérifier l'enrôlement PSC.
  */
 export class Fido {
@@ -29,7 +29,7 @@ export class Fido {
       .map((c) => ({ ...c, transports: c.transports ? JSON.parse(c.transports) : [] }));
   }
 
-  /** Comptes ayant au moins un MIE enrôlé. */
+  /** Comptes ayant au moins une clé de sécurité enrôlée. */
   comptesEnroles() {
     return this.db.prepare('SELECT DISTINCT user_id FROM fido_credentials').all().map((r) => r.user_id);
   }
@@ -46,7 +46,7 @@ export class Fido {
       attestationType: 'none',
       excludeCredentials: this.cles(compte.id).map((c) => ({ id: c.id, transports: c.transports })),
       authenticatorSelection: {
-        // MIE = clé externe (USB / NFC) ; clé « découvrable » pour la reprise de session nomade
+        // clé de sécurité externe (USB / NFC) ; clé « découvrable » pour la reprise de session nomade
         authenticatorAttachment: 'cross-platform',
         residentKey: 'preferred',
         userVerification: this.userVerification,
@@ -77,7 +77,7 @@ export class Fido {
         credential.counter,
         JSON.stringify(credential.transports || response.response?.transports || []),
         aaguid || null,
-        (libelle || '').trim().slice(0, 60) || 'MIE FIDO',
+        (libelle || '').trim().slice(0, 60) || 'Clé de sécurité',
         new Date().toISOString()
       );
     return credential.id;
@@ -94,9 +94,9 @@ export class Fido {
   }
 
   /**
-   * Options d'authentification limitées aux MIE des comptes donnés, avec la vérification de
+   * Options d'authentification limitées aux clés de sécurité des comptes donnés, avec la vérification de
    * l'utilisateur demandée (session nomade : 'discouraged', simple présence sans code PIN).
-   * Fournir la liste des clés (allowCredentials) évite au MIE d'exiger le PIN pour retrouver la clé.
+   * Fournir la liste des clés (allowCredentials) évite à la clé de sécurité d'exiger le PIN pour retrouver la clé.
    */
   async optionsAuthentificationPour(userIds, userVerification) {
     const allowCredentials = userIds.flatMap((u) => this.cles(u).map((c) => ({ id: c.id, transports: c.transports })));
@@ -104,7 +104,7 @@ export class Fido {
     return generateAuthenticationOptions({ rpID: this.rp.id, allowCredentials, userVerification, timeout: 120000 });
   }
 
-  /** Options sans liste de clés : le MIE propose ses clés découvrables pour ce site (accès hors PSC). */
+  /** Options sans liste de clés : la clé de sécurité propose ses clés découvrables pour ce site (accès hors PSC). */
   async optionsDecouvrables(userVerification) {
     return generateAuthenticationOptions({ rpID: this.rp.id, allowCredentials: [], userVerification, timeout: 120000 });
   }

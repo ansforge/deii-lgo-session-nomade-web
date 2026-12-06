@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const erreur = (e) => (window.lpsWebAuthn.messageErreur ? window.lpsWebAuthn.messageErreur(e) : e.message);
 
-  // Poste client verrouillé : l'utilisateur a déjà cliqué « Présenter mon MIE » dans le client lourd ;
+  // Poste client verrouillé : l'utilisateur a déjà cliqué « Présenter ma clé de sécurité » dans le client lourd ;
   // la demande WebAuthn part donc dès l'ouverture de la page. Le bouton ne sert qu'en secours (onglet
   // sans focus, délai dépassé, annulation).
   const btnDeverrouiller = document.querySelector('[data-poste-deverrouiller]');
@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (enCours) return;
     enCours = true;
     btnDeverrouiller.disabled = true;
-    afficher('Présentez votre MIE (simple contact, sans code PIN)…', 'info');
+    afficher('Présentez votre clé de sécurité (simple contact, sans code PIN)…', 'info');
     try {
       const r = await window.lpsWebAuthn.authentifier('/poste/deverrouiller', { demande: btnDeverrouiller.dataset.demande });
       btnDeverrouiller.hidden = true;
@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : '✅ Client lourd déverrouillé : vous pouvez fermer cet onglet et revenir au client lourd.', 'ok');
     } catch (e) {
       afficher(auto && e.name === 'NotAllowedError'
-        ? 'Cliquez sur « Présenter mon MIE » pour lancer la demande.'
+        ? 'Cliquez sur « Présenter ma clé de sécurité » pour lancer la demande.'
         : 'Déverrouillage impossible : ' + erreur(e), auto ? 'info' : 'alerte');
       btnDeverrouiller.disabled = false;
     } finally {
@@ -39,15 +39,15 @@ document.addEventListener('DOMContentLoaded', () => {
     else window.addEventListener('focus', () => presenterMie(true), { once: true });
   }
 
-  // Changement d'utilisateur : reprise de la session nomade avec le MIE, puis autorisation du client
+  // Changement d'utilisateur : reprise de la session nomade avec la clé de sécurité, puis autorisation du client
   // (le bouton vaut consentement : son libellé l'indique)
   document.querySelectorAll('[data-poste-reprise]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      afficher('Présentez votre MIE (simple contact, sans code PIN)…', 'info');
+      afficher('Présentez votre clé de sécurité (simple contact, sans code PIN)…', 'info');
       try {
         await window.lpsWebAuthn.authentifier('/nomade/reprise');
-        afficher('MIE reconnu : autorisation du client lourd…', 'info');
+        afficher('Clé de sécurité reconnue : autorisation du client lourd…', 'info');
         document.getElementById('form-autoriser').submit();
       } catch (e) {
         afficher('Échec : ' + erreur(e), 'alerte');

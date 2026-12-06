@@ -8,11 +8,15 @@ Application web de démonstration (Node.js + Express, pages EJS) :
    **ordonnance numérique** par son numéro (API PSC e-prescription, via DESIR), avec son QR code
    reconstitué, et recherche les ordonnances d'un patient (`rechercherOrdonnanceNumerique` 1.0.0, norme 07.00).
 
-4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa MIE FIDO** dans l'appli, puis sur
-   le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée au compte par le RPPS.
+4. il crée un **compte** (login, mot de passe, RPPS), **enrôle sa clé de sécurité FIDO** dans l'appli (une
+   seule par compte), puis sur le portail PSC, et confirme cet enrôlement ; la connexion PSC est rattachée
+   au compte par le RPPS.
 
 5. **session nomade** : la connexion PSC d'un utilisateur qui a un compte crée une session partagée
-   par ses postes ; sur un autre poste, il la reprend avec son MIE, sans code PIN ni PSC.
+   par ses postes ; sur un autre poste, il la reprend avec sa clé de sécurité, sans code PIN ni PSC.
+
+Libellés de l'interface : « clé de sécurité » (anciennement « MIE », moyen d'identification électronique) ;
+les noms dans le code (`presenterMie`…) sont inchangés.
 
 ## Dépôts associés
 
@@ -43,45 +47,56 @@ Application web de démonstration (Node.js + Express, pages EJS) :
   automatiquement aux bases existantes).
 - Base : tables `nomad_sessions` (session proxy, userinfo, lieu choisi, échéances) et `postes`.
 - Reprise et déverrouillage : WebAuthn `userVerification: discouraged` (simple contact, sans PIN).
-  L'appli fournit la liste des MIE acceptés (`allowCredentials`) : MIE des comptes ayant une session
-  active pour la reprise ; MIE de **tous les comptes enrôlés** sur un poste verrouillé et pour
-  « Changer d'utilisateur » (limitée aux sessions actives, la liste faisait attendre le navigateur sans
-  réponse avec le MIE d'un professionnel non connecté). Sans liste, beaucoup de MIE exigent le PIN.
+  L'appli fournit la liste des clés acceptées (`allowCredentials`) : clés de **tous les comptes enrôlés**
+  (bouton unique, poste verrouillé, « Changer d'utilisateur ») ; une liste limitée aux sessions actives
+  ferait attendre le navigateur sans réponse avec la clé d'un professionnel non connecté. Sans liste,
+  beaucoup de clés exigent le PIN.
+- **Bouton unique « Me connecter avec ma clé de sécurité »** (accueil, page de connexion du client lourd,
+  fenêtre « Changer d'utilisateur ») : la clé identifie le compte, sans code PIN (`/nomade/connexion`).
+  - session nomade en cours : ce poste la rejoint ;
+  - pas de session en cours : connexion Pro Santé Connect (la clé est redemandée par PSC, avec son PIN :
+    l'appli et PSC ont chacun leur credential sur la clé) ;
+  - clé inconnue de l'appli (enrôlée seulement sur PSC) ou demande annulée : le navigateur attend sans
+    réponse (annulation ou délai) ; un message indique que la connexion PSC reste possible, mais pas la
+    reprise de session nomade tant que la clé n'est pas enrôlée dans l'appli, avec le bouton Pro Santé Connect.
+  - lien discret « Pas de clé de sécurité ? Se connecter avec l'e-CPS (Pro Santé Connect) ».
   *POC : la page reçoit les identifiants de clés des comptes concernés ; en production, préférer des clés
   découvrables ou une liste limitée à la structure.*
 - Navigateur (`public/js/nomade.js`) : signal d'activité (au plus toutes les 20 s), état consulté
   toutes les 10 s, barre d'échéances, fenêtres de verrouillage, d'avertissement (1 min avant la fin)
   et de fin. Le serveur applique aussi les règles toutes les 15 s et ferme la session du proxy.
 - « Quitter sur ce poste » : seul ce poste sort ; « Se déconnecter (tous les postes) » : fin partout.
-- **« Changer d'utilisateur »** (barre de session, poste actif) : un autre professionnel prend le poste.
-  - déjà connecté sur un autre poste : il présente son MIE, le poste passe sur sa session (le MIE décide,
-    comme sur un poste verrouillé) ; celle du titulaire continue sur ses autres postes, ou reste
-    reprenable avec son MIE tant qu'elle n'a pas expiré ;
-  - pas encore connecté : « Se connecter avec Pro Santé Connect » (`POST /nomade/changer`) : le poste
-    quitte la session du titulaire, puis connexion PSC par `/auth/login?nouvel=1`, qui demande
-    `prompt=login` au proxy. Sans cela, la session SSO de PSC dans le navigateur reconnecterait le
-    titulaire. Le proxy donne une session neuve à cette connexion : celle du titulaire garde ses jetons
-    pour ses autres postes. La connexion normale (accueil) garde le SSO ;
-  - MIE sans session active : « Pas de session nomade active pour <login> : connectez-vous d'abord avec
-    Pro Santé Connect ».
-  Le client lourd a son propre « Changer d'utilisateur » (navigateur, `mode=nomade`).
+- **« Changer d'utilisateur »** (barre de session, poste actif) : un autre professionnel prend le poste,
+  avec le bouton unique « Me connecter avec ma clé de sécurité » :
+  - déjà connecté sur un autre poste : le poste passe sur sa session (la clé décide, comme sur un poste
+    verrouillé) ; celle du titulaire continue sur ses autres postes, ou reste reprenable avec sa clé
+    tant qu'elle n'a pas expiré ;
+  - pas de session en cours : connexion PSC automatique (`POST /nomade/changer`) : le poste quitte la
+    session du titulaire, puis connexion PSC par `/auth/login?nouvel=1`, qui demande `prompt=login` au
+    proxy. Sans cela, la session SSO de PSC dans le navigateur reconnecterait le titulaire. Le proxy donne
+    une session neuve à cette connexion : celle du titulaire garde ses jetons pour ses autres postes. La
+    connexion normale (accueil) garde le SSO ;
+  - clé inconnue de l'appli : message et bouton Pro Santé Connect (même parcours) ; lien discret e-CPS.
+  Le client lourd a son propre « Changer d'utilisateur » (navigateur, `mode=nomade`), proposé aussi sur
+  son écran de poste verrouillé.
 - **Poste verrouillé** (postes partagés, en officine par exemple) : l'écran affiche le titulaire de la
-  session et un seul bouton « Présenter mon MIE ». Le MIE décide : le titulaire déverrouille le poste ;
-  un autre professionnel ayant une session nomade active fait passer ce poste sur sa session (celle du
-  titulaire continue sur ses autres postes) ; un MIE sans session active reçoit « Pas de session nomade
-  active pour <login> : connectez-vous d'abord avec Pro Santé Connect ». « Quitter ce poste » reste possible ; la déconnexion de toute la session ne l'est plus depuis
+  session et un seul bouton « Présenter ma clé de sécurité ». La clé décide : le titulaire déverrouille le
+  poste ; un autre professionnel ayant une session nomade active fait passer ce poste sur sa session (celle
+  du titulaire continue sur ses autres postes) ; une clé sans session active reçoit « Pas de session nomade
+  active pour <login> : connectez-vous d'abord avec Pro Santé Connect ». « Quitter ce poste » reste
+  possible ; la déconnexion de toute la session ne l'est plus depuis
   un poste verrouillé (un collègue ne peut pas couper la session du titulaire). Même règle pour le
   client lourd (`/poste/deverrouiller`, le jeton du client suit le poste).
 
 **Tester** avec deux navigateurs (ex. Edge et Chrome, ou une fenêtre InPrivate) : chacun a ses
 cookies et joue le rôle d'un poste.
 
-### Comptes et MIE FIDO
+### Comptes et clés de sécurité FIDO
 
 - Base SQLite `data/lps-poc.db` (module `node:sqlite`, Node ≥ 22.13) : comptes et clés FIDO.
 - Mots de passe : empreinte scrypt salée ; 5 échecs par login bloquent 5 minutes.
-- Mot de passe oublié (administration locale, l'appli peut rester démarrée) : compte, RPPS et MIE
-  enrôlés sont conservés.
+- Mot de passe oublié (administration locale, l'appli peut rester démarrée) : compte, RPPS, clé de
+  sécurité et rôle administrateur sont conservés.
 
   ```powershell
   node scripts/mot-de-passe.js            # liste des comptes (login, RPPS, nom)
@@ -89,22 +104,42 @@ cookies et joue le rôle d'un poste.
   ```
 - WebAuthn (`@simplewebauthn/server`) : clé externe (`cross-platform`), découvrable si possible,
   `userHandle` = identifiant national (8 + RPPS). `rpId` = domaine de l'appli (`localhost` en local).
-- La MIE porte deux credentials distincts (appli et PSC) : l'enrôlement PSC est **déclaratif**.
+- **Une seule clé de sécurité par compte** : pour en enrôler une autre, supprimer d'abord celle enrôlée
+  (écran « Mon compte » et contrôle du serveur, 409).
+- La clé porte deux credentials distincts (appli et PSC) : l'enrôlement PSC est **déclaratif**. Le
+  bouton « Ouvrir le portail PSC » mène à `psc.portailEnrolementUrl`
+  (BAS : `https://wallet.bas.psc.esante.gouv.fr/enroll/start`) ; la dernière étape propose « Me connecter
+  avec ma clé de sécurité » (connexion Pro Santé Connect).
 - Connexion PSC : le compte est retrouvé par le RPPS (`SubjectNameID` = 8 + RPPS). Si un compte
   ouvert par mot de passe a un autre RPPS, il est déconnecté et un bandeau l'indique.
 
-### Accès hors Pro Santé Connect (PSC indisponible)
+### Accès hors Pro Santé Connect (PSC indisponible), activé par un administrateur
 
-- Accueil, carte « Pro Santé Connect indisponible ? » : authentification par le MIE enrôlé dans l'appli,
+- **Désactivé par défaut** : un administrateur l'active quand PSC est inaccessible, et le désactive dès
+  que PSC revient (page **Administration**, `/admin`). L'état est enregistré en base (table `parametres`,
+  avec l'auteur et la date) et survit au redémarrage ; chaque changement est journalisé.
+- Rôle administrateur attribué sur le serveur (pas d'écran pour l'attribuer) ; l'administrateur se
+  connecte par login et mot de passe, ce qui fonctionne sans PSC :
+
+  ```powershell
+  node scripts/admin.js                    # comptes et rôle
+  node scripts/admin.js <login>            # donne le rôle administrateur
+  node scripts/admin.js <login> --retirer  # retire le rôle
+  ```
+- Désactivation : le bouton disparaît (accueil, connexion du client lourd), `/hors-psc` répond 404 et les
+  sessions hors PSC en cours (navigateur et client lourd) se terminent à leur prochaine requête, motif
+  « accès hors PSC désactivé par l'administrateur ».
+- Accueil, « Accès hors PSC avec ma clé de sécurité » : authentification par la clé enrôlée dans l'appli,
   **avec son code PIN** (`userVerification: required` par défaut, deux facteurs puisque PSC
-  n'authentifie pas l'utilisateur). Login facultatif : sans login, le MIE propose ses clés découvrables.
-- Session de l'appli seule, **sans session du proxy** : compte, MIE et écran patient (saisie) restent
+  n'authentifie pas l'utilisateur). Login facultatif : sans login, la clé propose ses clés découvrables.
+- Session de l'appli seule, **sans session du proxy** : compte, clé de sécurité et écran patient (saisie) restent
   accessibles ; INSi et DMP sont désactivés (503 si appelés). Bandeau et pastille « hors PSC ».
 - Fin après inactivité (`accesHorsPsc.inactiviteMinutes`, par défaut celle de la session nomade) ou
-  durée maximale (240 min). Pas de session nomade : chaque poste s'authentifie avec son MIE.
+  durée maximale (240 min). Pas de session nomade : chaque poste s'authentifie avec sa clé de sécurité.
 - Dès que PSC est disponible : « S'identifier avec Pro Santé Connect » remplace l'accès hors PSC par
   une session normale (compte retrouvé par le RPPS, session nomade créée).
-- Configuration : section `accesHorsPsc` (`actif`, `userVerification`, `dureeMaxMinutes`, `inactiviteMinutes`).
+- Configuration : section `accesHorsPsc` (`actif` : `false` retire la fonctionnalité, `true` la rend
+  activable par un administrateur ; `userVerification`, `dureeMaxMinutes`, `inactiviteMinutes`).
 
 ### Ordonnance numérique (appli web)
 
@@ -187,7 +222,7 @@ cookies et joue le rôle d'un poste.
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)
 
 Un client lourd de démonstration (Electron) est fourni dans un dépôt séparé : [deii-session-nomade-client-lourd](https://github.com/ansforge/deii-session-nomade-client-lourd).
-L'authentification (PSC, MIE de la session nomade, accès hors PSC) se fait **dans le navigateur
+L'authentification (PSC, clé de sécurité de la session nomade, accès hors PSC) se fait **dans le navigateur
 système** ; le client reçoit un code sur son adresse locale `127.0.0.1` et l'échange avec PKCE contre
 un **jeton poste**. Le client devient un **poste de la session nomade** (mode « client ») : verrouillage,
 inactivité, durée maximale et fin de session s'appliquent comme pour un navigateur. Les jetons PSC
@@ -196,14 +231,18 @@ restent sur le serveur.
 - `GET /poste/connexion` : ouverte par le client (`redirect_uri` loopback, `state`, `code_challenge` S256,
   `libelle`, `mode=nomade` pour changer d'utilisateur), puis `/poste/autoriser` :
   authentification si besoin et consentement ; redirection vers `http://127.0.0.1:<port>/retour?code=…&state=…`.
-  En `mode=nomade`, une seule action : « Présenter mon MIE et autoriser le client lourd ».
+  Sans `mode`, la page propose le bouton unique « Me connecter avec ma clé de sécurité ». En `mode=nomade`,
+  une seule action : « Présenter ma clé de sécurité et autoriser le client lourd ».
 - `POST /poste/jeton` : `code` + `code_verifier` + `redirect_uri` → `access_token` (Bearer, opaque).
 - `/poste/api/*` (jeton Bearer, JSON) : `session`, `activite`, `insi`, `dmp` (TD0.2), `deverrouillage`, `quitter`.
   401 : session terminée ; 440 : poste verrouillé ; 503 : hors PSC ; 409 : lieu d'exercice à choisir.
 - Déverrouillage **sur place** : `POST /poste/api/deverrouillage` (permis sur un poste verrouillé) renvoie
   l'URL `/poste/deverrouiller?demande=…` (2 min, usage unique), ouverte par le client dans le navigateur.
-  Un seul bouton « Présenter mon MIE » : le MIE décide (titulaire : déverrouillage ; collègue connecté
-  ailleurs : le poste passe sur sa session ; MIE sans session : message « Pas de session nomade active »).
+  Un seul bouton « Présenter ma clé de sécurité » : la clé décide (titulaire : déverrouillage ; collègue
+  connecté ailleurs : le poste passe sur sa session ; clé sans session : message « Pas de session nomade
+  active », qui renvoie à « Changer d'utilisateur » sur l'écran verrouillé du client).
+  L'écran verrouillé du client propose aussi « Changer d'utilisateur » : connexion PSC dans le navigateur
+  (`mode=nomade`), nouveau jeton ; l'ancien poste quitte la session du titulaire (`quitter`, permis verrouillé).
   Même poste, même jeton : le client reprend dès qu'il voit la session active.
 - Code à usage unique (60 s), redirect_uri limité à `127.0.0.1` / `[::1]` et au chemin déclaré,
   jetons gardés en mémoire (empreinte SHA-256) : un redémarrage de l'appli impose de reconnecter le client.
@@ -296,4 +335,4 @@ proxy ──► appli : {"proxy_session_id": "…"}
 
 Limites (POC) :
 
-- Session nomade : la reprise propose les identifiants des MIE des sessions actives (voir plus haut).
+- Session nomade : la page reçoit les identifiants des clés de tous les comptes enrôlés (voir plus haut).

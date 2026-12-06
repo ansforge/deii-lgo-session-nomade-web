@@ -64,7 +64,7 @@ sessionNomade:
 # Accès hors Pro Santé Connect (PSC indisponible) : session de l'appli ouverte avec le MIE enrôlé,
 # sans session du proxy, donc sans les API INSi et DMP. Section facultative (valeurs par défaut ci-dessous).
 accesHorsPsc:
-  actif: true
+  actif: true                 # false : fonctionnalité retirée ; true : activable par un administrateur (page /admin), désactivée par défaut
   # required : le MIE exige son code PIN (deux facteurs, PSC n'authentifiant pas l'utilisateur)
   userVerification: required
   dureeMaxMinutes: 240
@@ -74,15 +74,15 @@ accesHorsPsc:
 # sur son adresse de retour locale http://127.0.0.1:<port libre><chemin> (RFC 8252), l'échange avec PKCE
 # sur /poste/jeton contre un jeton poste. Section facultative (valeurs par défaut ci-dessous).
 clientLourd:
-  actif: true
+  actif: true                 # false : fonctionnalité retirée ; true : activable par un administrateur (page /admin), désactivée par défaut
   cheminsRetour: [/retour]     # chemins de retour acceptés sur 127.0.0.1 / [::1] (port libre)
   demandeMinutes: 10           # durée d'une demande de connexion dans le navigateur
   codeSecondes: 60             # validité du code à usage unique
   jetonDureeMaxMinutes: 240    # par défaut : sessionNomade.dureeMaxMinutes
 
 psc:
-  # Portail PSC où l'utilisateur enrôle sa MIE (environnement BAS) : URL à confirmer
-  portailEnrolementUrl: https://wallet.bas.psc.esante.gouv.fr
+  # Portail PSC où l'utilisateur enrôle sa clé de sécurité (environnement BAS)
+  portailEnrolementUrl: https://wallet.bas.psc.esante.gouv.fr/enroll/start
 
 # Données d'autorisation du logiciel (LPS)
 lps:

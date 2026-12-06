@@ -10,7 +10,7 @@ const CHAMPS_SESSION = ['nomadId', 'posteId', 'proxySessionId', 'nationalId', 'u
  *  - session terminée : nettoie la session de l'appli et mémorise le motif (affiché une fois) ;
  *  - session active : recharge depuis la base les données partagées (session proxy, userinfo, lieu)
  *    et enregistre l'activité du poste (sauf pour la consultation d'état, appelée périodiquement) ;
- *  - poste verrouillé : seules les routes /nomade/* (MIE, quitter ce poste) restent accessibles.
+ *  - poste verrouillé : seules les routes /nomade/* (clé de sécurité, quitter ce poste) restent accessibles.
  */
 
 /** Nom du titulaire d'une session nomade (affiché sur l'écran de verrouillage). */
@@ -20,21 +20,21 @@ export function titulaireSession(n, cfg) {
 }
 
 /**
- * Comptes dont le MIE est accepté sur un poste (verrouillé ou « Changer d'utilisateur ») : tous les comptes
- * enrôlés. Limiter la liste aux sessions actives ferait attendre le navigateur sans réponse quand le MIE
+ * Comptes dont la clé de sécurité est acceptée sur un poste (verrouillé ou « Changer d'utilisateur ») : tous les comptes
+ * enrôlés. Limiter la liste aux sessions actives ferait attendre le navigateur sans réponse quand la clé de sécurité
  * présenté n'en fait pas partie (la clé ne trouve aucun identifiant) : le serveur ne pourrait pas dire
- * « aucune session pour ce MIE ». C'est presenterMie qui décide ensuite.
+ * « aucune session pour cette clé de sécurité ». C'est presenterMie qui décide ensuite.
  */
 export function comptesPourPoste(nomade, n, fido) {
   return [...new Set([n.user_id, ...nomade.comptesActifs(), ...(fido?.comptesEnroles ? fido.comptesEnroles() : [])])];
 }
 
 /**
- * MIE présenté sur un poste verrouillé, le MIE décide (pas de choix pour l'utilisateur) :
+ * clé de sécurité présentée sur un poste verrouillé, la clé de sécurité décide (pas de choix pour l'utilisateur) :
  *  - titulaire de la session : le poste est déverrouillé ;
  *  - autre professionnel avec une session nomade active : le poste quitte la session du titulaire
  *    (qui continue sur ses autres postes) et rejoint celle du professionnel ;
- *  - sinon : aucune session pour ce MIE (connexion PSC nécessaire).
+ *  - sinon : aucune session pour cette clé de sécurité (connexion PSC nécessaire).
  */
 export function presenterMie(nomade, { nomadId, posteId, userId, libelle, mode }) {
   const n = nomade.session(nomadId);
@@ -48,10 +48,11 @@ export function presenterMie(nomade, { nomadId, posteId, userId, libelle, mode }
   return { action: 'change', nomadId: autre.id, posteId: nomade.ajouterPoste(autre.id, libelle, mode) };
 }
 
-export const MESSAGE_SANS_SESSION = "Aucune session nomade active pour ce MIE : quittez ce poste, puis connectez-vous avec Pro Santé Connect.";
-/** Message quand le MIE présenté appartient à un professionnel sans session nomade active. */
+export const MESSAGE_SANS_SESSION = "Aucune session nomade active pour cette clé de sécurité : quittez ce poste, puis connectez-vous avec Pro Santé Connect.";
+export const CLE_INCONNUE = "Clé de sécurité non enrôlée dans l'appli.";
+/** Message quand la clé de sécurité présentée appartient à un professionnel sans session nomade active. */
 export const messageSansSession = (login) =>
-  `Pas de session nomade active pour ${login || 'ce MIE'} : connectez-vous d'abord avec Pro Santé Connect.`;
+  `Pas de session nomade active pour ${login || 'cette clé de sécurité'} : connectez-vous d'abord avec Pro Santé Connect.`;
 export function nomadeMiddleware(nomade, cfg) {
   const s = cfg.sessionNomade || {};
   return (req, res, next) => {
@@ -96,7 +97,7 @@ export function nomadeMiddleware(nomade, cfg) {
 export function verrouGate(req, res, next) {
   const etat = res.locals.nomade;
   if (etat?.statut !== 'verrouille') return next();
-  // Restent permis : MIE et « quitter ce poste » (/nomade/*), et pour le client lourd quitter et demander le
+  // Restent permis : clé de sécurité et « quitter ce poste » (/nomade/*), et pour le client lourd quitter et demander le
   // déverrouillage ; la page de déverrouillage du client lourd reste accessible même si le navigateur est
   // lui-même un poste verrouillé. Pas de déconnexion de toute la session depuis un poste verrouillé : un
   // collègue ne doit pas pouvoir couper la session du titulaire sur tous ses postes.
@@ -130,7 +131,7 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     res.json(nomade.etat(req.session.nomadId, req.session.posteId));
   });
 
-  // --- Reprise de la session sur un autre poste avec le MIE (sans code PIN)
+  // --- Reprise de la session sur un autre poste avec la clé de sécurité (sans code PIN)
   router.post('/reprise/options', async (req, res, next) => {
     try {
       const options = await fido.optionsAuthentificationPour(nomade.comptesActifs(), uv);
@@ -147,33 +148,68 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     if (!challenge) return res.status(400).json({ erreur: 'Défi expiré ou absent : recommencez.' });
     try {
       const r = await fido.verifierAuthentification(req.body.credential, challenge);
-      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu.' });
+      if (!r) return res.status(401).json({ erreur: 'Clé de sécurité non reconnue.' });
       const session = nomade.activeDuCompte(r.userId);
       if (!session || nomade.evaluer(session.id)?.statut !== 'active') {
         return res.status(404).json({ erreur: 'Votre session nomade est terminée : reconnectez-vous avec Pro Santé Connect.' });
       }
-      // Ce navigateur quitte une éventuelle session précédente
-      if (req.session.posteId) nomade.quitterPoste(req.session.posteId);
-      const posteId = nomade.ajouterPoste(session.id, libellePoste(req.get('User-Agent')), 'fido');
-      const compte = comptes.parId(r.userId);
-      console.log(`[nomade] reprise de la session de ${compte?.login} sur un nouveau poste (${libellePoste(req.get('User-Agent'))})`);
-      req.session.regenerate((err) => {
-        if (err) return res.status(500).json({ erreur: err.message });
-        req.session.nomadId = session.id;
-        req.session.posteId = posteId;
-        req.session.save(() => res.json({ ok: true }));
-      });
+      rejoindre(req, res, session, r.userId, { ok: true });
     } catch (e) {
       res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
     }
   });
 
-  // --- Déverrouillage du poste avec le MIE (sans code PIN)
+  /** Ce navigateur devient un poste de la session nomade (reprise par la clé de sécurité). */
+  function rejoindre(req, res, session, userId, reponse) {
+    // Ce navigateur quitte une éventuelle session précédente
+    if (req.session.posteId) nomade.quitterPoste(req.session.posteId);
+    const posteId = nomade.ajouterPoste(session.id, libellePoste(req.get('User-Agent')), 'fido');
+    const compte = comptes.parId(userId);
+    console.log(`[nomade] reprise de la session de ${compte?.login} sur un nouveau poste (${libellePoste(req.get('User-Agent'))})`);
+    req.session.regenerate((err) => {
+      if (err) return res.status(500).json({ erreur: err.message });
+      req.session.nomadId = session.id;
+      req.session.posteId = posteId;
+      req.session.save(() => res.json(reponse));
+    });
+  }
+
+  // --- Bouton unique « Me connecter avec ma clé de sécurité » : la clé identifie le compte (sans code PIN).
+  // Session nomade en cours : ce poste la rejoint. Sinon : connexion Pro Santé Connect. Clé inconnue de
+  // l'appli : le navigateur ne trouve aucun identifiant et attend (annulation ou délai : NotAllowedError),
+  // ou le serveur ne la reconnaît pas (inconnue: true) ; la page propose alors PSC, sans reprise possible.
+  router.post('/connexion/options', async (req, res, next) => {
+    try {
+      const options = await fido.optionsAuthentificationPour(fido.comptesEnroles(), uv);
+      if (!options) return res.status(404).json({ erreur: CLE_INCONNUE, inconnue: true });
+      defi(req, 'connexion', options.challenge);
+      res.json(options);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/connexion/verification', async (req, res) => {
+    const challenge = lireDefi(req, 'connexion');
+    if (!challenge) return res.status(400).json({ erreur: 'Défi expiré ou absent : recommencez.' });
+    try {
+      const r = await fido.verifierAuthentification(req.body.credential, challenge);
+      if (!r) return res.status(401).json({ erreur: CLE_INCONNUE, inconnue: true });
+      const session = nomade.activeDuCompte(r.userId);
+      if (session && nomade.evaluer(session.id)?.statut === 'active') return rejoindre(req, res, session, r.userId, { action: 'reprise' });
+      console.log(`[nomade] clé de sécurité sans session nomade en cours (${comptes.parId(r.userId)?.login}) : connexion PSC`);
+      res.json({ action: 'psc' });
+    } catch (e) {
+      res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
+    }
+  });
+
+  // --- Déverrouillage du poste avec la clé de sécurité (sans code PIN)
   router.post('/deverrouillage/options', async (req, res, next) => {
     try {
       if (!req.session.nomadId) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
       const options = await fido.optionsAuthentificationPour([req.session.compteId], uv);
-      if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé pour ce compte.' });
+      if (!options) return res.status(404).json({ erreur: 'Aucune clé de sécurité enrôlée pour ce compte.' });
       defi(req, 'deverrouillage', options.challenge);
       res.json(options);
     } catch (e) {
@@ -187,23 +223,23 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     if (!req.session.nomadId) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
     try {
       const r = await fido.verifierAuthentification(req.body.credential, challenge, req.session.compteId);
-      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu pour ce compte.' });
+      if (!r) return res.status(401).json({ erreur: 'Clé de sécurité non reconnue pour ce compte.' });
       nomade.deverrouiller(req.session.nomadId, req.session.posteId);
-      console.log('[nomade] poste déverrouillé par le MIE');
+      console.log('[nomade] poste déverrouillé par la clé de sécurité');
       res.json({ ok: true });
     } catch (e) {
       res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
     }
   });
 
-  // --- Poste verrouillé : « Présenter mon MIE » (déverrouillage par le titulaire ou bascule vers la
+  // --- Poste verrouillé : « Présenter ma clé de sécurité » (déverrouillage par le titulaire ou bascule vers la
   // session d'un autre professionnel), sans code PIN
   router.post('/poste/options', async (req, res, next) => {
     try {
       const n = req.session.nomadId ? nomade.session(req.session.nomadId) : null;
       if (!n) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
       const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, n, fido), uv);
-      if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé.' });
+      if (!options) return res.status(404).json({ erreur: 'Aucune clé de sécurité enrôlée.' });
       defi(req, 'poste', options.challenge);
       res.json(options);
     } catch (e) {
@@ -217,7 +253,7 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
     if (!req.session.nomadId) return res.status(401).json({ erreur: 'Aucune session nomade sur ce poste.' });
     try {
       const r = await fido.verifierAuthentification(req.body.credential, challenge);
-      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu.' });
+      if (!r) return res.status(401).json({ erreur: CLE_INCONNUE, inconnue: true });
       const resultat = presenterMie(nomade, {
         nomadId: req.session.nomadId,
         posteId: req.session.posteId,
@@ -226,11 +262,11 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
         mode: 'fido',
       });
       if (resultat.action === 'aucune') {
-        console.log(`[nomade] MIE présenté sans session nomade active (${comptes.parId(r.userId)?.login})`);
+        console.log(`[nomade] clé de sécurité présentée sans session nomade active (${comptes.parId(r.userId)?.login})`);
         return res.status(404).json({ erreur: messageSansSession(comptes.parId(r.userId)?.login), sansSession: true });
       }
       if (resultat.action === 'deverrouille') {
-        console.log('[nomade] poste déverrouillé par le MIE du titulaire');
+        console.log('[nomade] poste déverrouillé par la clé de sécurité du titulaire');
         return res.json({ action: 'deverrouille' });
       }
       const titulaire = titulaireSession(nomade.session(resultat.nomadId), cfg);

@@ -1,0 +1,27 @@
+<%- include('partials/header', { titrePage: 'Administration' }) %>
+<section class="carte">
+  <h1>⚙️ Administration</h1>
+  <% if (message) { %><p class="<%= message.type %>"><%= message.texte %></p><% } %>
+  <h2>Accès hors Pro Santé Connect</h2>
+  <p>Mode dégradé à activer <strong>lorsque Pro Santé Connect est inaccessible</strong> : les professionnels se
+    connectent avec leur clé de sécurité enrôlée dans l'appli et son code PIN. Les API INSi et DMP restent
+    indisponibles (pas de session du proxy). Désactivez-le dès que PSC est de nouveau disponible.</p>
+  <% if (!autorise) { %>
+    <p class="alerte">Fonctionnalité retirée par la configuration de l'appli (<code>accesHorsPsc.actif: false</code>).</p>
+  <% } else { %>
+    <p>État : <% if (etat.actif) { %><span class="pastille hors-psc">activé</span><% } else { %><strong>désactivé</strong><% } %>
+      <% if (etat.le) { %><span class="meta"> · modifié le <%= new Date(etat.le).toLocaleString('fr-FR') %> par <%= etat.par %></span><% } %></p>
+    <form method="post" action="/admin/hors-psc" class="actions">
+      <% if (etat.actif) { %>
+        <input type="hidden" name="actif" value="non">
+        <button class="bouton">Désactiver l'accès hors PSC (PSC de nouveau disponible)</button>
+      <% } else { %>
+        <input type="hidden" name="actif" value="oui">
+        <button class="bouton danger">Activer l'accès hors PSC (PSC inaccessible)</button>
+      <% } %>
+    </form>
+    <p class="meta">Désactivation : le bouton disparaît de l'accueil et de la page de connexion du client lourd, et les
+      sessions hors PSC en cours (navigateur et client lourd) se terminent à leur prochaine requête.</p>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

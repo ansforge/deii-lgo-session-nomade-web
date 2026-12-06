@@ -74,5 +74,16 @@ export function openDb(file) {
   // Bases créées avant le rafraîchissement proactif : colonne ajoutée
   const colonnes = db.prepare('PRAGMA table_info(nomad_sessions)').all().map((c) => c.name);
   if (!colonnes.includes('dernier_rafraichissement')) db.exec('ALTER TABLE nomad_sessions ADD COLUMN dernier_rafraichissement INTEGER');
+  // Rôle administrateur (attribué par scripts/admin.js) et paramètres modifiables par un administrateur
+  const colonnesUsers = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!colonnesUsers.includes('admin')) db.exec('ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS parametres (
+      cle         TEXT PRIMARY KEY,
+      valeur      TEXT NOT NULL,           -- JSON
+      modifie_le  TEXT NOT NULL,
+      modifie_par TEXT
+    );
+  `);
   return db;
 }

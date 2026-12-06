@@ -115,10 +115,10 @@
     const btn = ev.currentTarget;
     const statut = $('nomade-verrou-statut');
     btn.disabled = true;
-    statut.textContent = 'Présentez votre MIE (simple contact, sans code PIN)…';
+    statut.textContent = 'Présentez votre clé de sécurité (simple contact, sans code PIN)…';
     statut.className = 'info';
     try {
-      // Le MIE décide : titulaire → déverrouillage ; autre professionnel → ce poste passe sur sa session
+      // La clé de sécurité décide : titulaire → déverrouillage ; autre professionnel → ce poste passe sur sa session
       const r = await window.lpsWebAuthn.authentifier('/nomade/poste');
       statut.textContent = r.action === 'change' ? `Ce poste passe sur la session de ${r.titulaire}…` : 'Poste déverrouillé.';
       statut.className = 'ok';
@@ -130,18 +130,21 @@
     }
   });
 
-  // Changer d'utilisateur sur un poste actif : le MIE décide (même règle que sur un poste verrouillé)
+  // Changer d'utilisateur sur un poste actif : la clé de sécurité décide (même règle que sur un poste verrouillé)
   const dlgChanger = $('nomade-changer');
   $('nomade-changer-ouvrir')?.addEventListener('click', () => {
     $('nomade-changer-statut').textContent = '';
+    $('nomade-changer-inconnue').hidden = true;
     ouvrir(dlgChanger);
   });
   $('nomade-changer-annuler')?.addEventListener('click', () => fermer(dlgChanger));
   $('nomade-changer-mie')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
     const statut = $('nomade-changer-statut');
+    const inconnue = $('nomade-changer-inconnue');
+    inconnue.hidden = true;
     btn.disabled = true;
-    statut.textContent = 'Présentez votre MIE (simple contact, sans code PIN)…';
+    statut.textContent = "Présentez votre clé de sécurité (simple contact, sans code PIN). Si rien ne se passe, elle n'est sans doute pas enrôlée dans l'appli : annulez.";
     statut.className = 'info';
     try {
       const r = await window.lpsWebAuthn.authentifier('/nomade/poste');
@@ -151,11 +154,23 @@
         location.reload();
         return;
       }
-      statut.textContent = 'C’est le MIE du titulaire : la session reste la sienne.';
+      statut.textContent = 'C’est la clé de sécurité du titulaire : la session reste la sienne.';
       statut.className = 'info';
     } catch (e) {
-      statut.textContent = window.lpsWebAuthn.messageErreur(e);
-      statut.className = 'alerte';
+      if (e.donnees?.sansSession) {
+        // Pas de session nomade en cours : connexion PSC d'un nouvel utilisateur sur ce poste
+        statut.textContent = 'Pas de session nomade en cours : connexion avec Pro Santé Connect…';
+        statut.className = 'info';
+        $('nomade-changer-psc').submit();
+        return;
+      }
+      if (e.name === 'NotAllowedError' || e.donnees?.inconnue) {
+        statut.textContent = '';
+        inconnue.hidden = false;
+      } else {
+        statut.textContent = window.lpsWebAuthn.messageErreur(e);
+        statut.className = 'alerte';
+      }
     }
     btn.disabled = false;
   });

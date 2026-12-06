@@ -25,10 +25,10 @@
     <a class="bouton secondaire" href="/compte/inscription">Créer un compte</a>
     <form method="post" action="/poste/annuler" class="inline"><button class="bouton secondaire">Refuser</button></form>
   <% } else if (demande.mode === 'nomade') { %>
-    <%# Changement d'utilisateur : une seule action, le MIE vaut consentement (libellé explicite) %>
-    <p>Changement d'utilisateur sur le poste : le professionnel qui prend le poste présente son MIE.</p>
+    <%# Changement d'utilisateur : une seule action, la clé de sécurité vaut consentement (libellé explicite) %>
+    <p>Changement d'utilisateur sur le poste : le professionnel qui prend le poste présente sa clé de sécurité.</p>
     <div class="actions">
-      <button type="button" class="bouton" data-poste-reprise>Présenter mon MIE et autoriser le client lourd</button>
+      <button type="button" class="bouton" data-poste-reprise>Présenter ma clé de sécurité et autoriser le client lourd</button>
     </div>
     <form id="form-autoriser" method="post" action="/poste/autoriser" hidden></form>
     <p id="poste-statut" class="meta" role="status"></p>
@@ -37,7 +37,7 @@
     <% if (horsPscActif) { %>
       <p class="meta">PSC indisponible :
         <input id="hors-psc-login" type="hidden" value="">
-        <button type="button" class="lien" data-hors-psc>accès hors PSC avec mon MIE (code PIN)</button></p>
+        <button type="button" class="lien" data-hors-psc>accès hors PSC avec ma clé de sécurité (code PIN)</button></p>
       <p id="hors-psc-statut" class="meta" role="status"></p>
     <% } %>
     <p><form method="post" action="/poste/annuler" class="inline"><button class="lien">Refuser la demande du client lourd</button></form></p>
@@ -45,21 +45,17 @@
     <p><%= navigateur.type === 'aucun' ? 'Authentifiez-vous dans ce navigateur :' : 'Authentifiez le nouvel utilisateur :' %></p>
     <div class="choix-connexion">
       <div>
-        <h2>Pro Santé Connect</h2>
-        <%- include('../partials/bouton-psc', { nouvelUtilisateur: navigateur.type !== 'aucun' }) %>
-      </div>
-      <div>
-        <h2>Session nomade</h2>
-        <p class="meta">Déjà connecté sur un autre poste : simple contact du MIE, sans code PIN.</p>
-        <button type="button" class="bouton" data-nomade-reprise>Reprendre ma session avec mon MIE</button>
-        <p id="fido-statut" class="meta" role="status"></p>
+        <h2>Clé de sécurité</h2>
+        <p class="meta">Session nomade en cours sur un autre poste : reprise par simple contact, sans code PIN ;
+          sinon, connexion Pro Santé Connect.</p>
+        <%- include('../partials/connexion-cle', { nouvelUtilisateur: navigateur.type !== 'aucun' }) %>
       </div>
       <% if (horsPscActif) { %>
       <div>
         <h2>PSC indisponible</h2>
-        <p class="meta">MIE et code PIN, sans INSi ni DMP.</p>
+        <p class="meta">Clé de sécurité et code PIN, sans INSi ni DMP.</p>
         <input id="hors-psc-login" type="hidden" value="">
-        <button type="button" class="bouton secondaire" data-hors-psc>Accès hors PSC avec mon MIE</button>
+        <button type="button" class="bouton secondaire" data-hors-psc>Accès hors PSC avec ma clé de sécurité</button>
         <p id="hors-psc-statut" class="meta" role="status"></p>
       </div>
       <% } %>

@@ -114,6 +114,7 @@ body.nomade-bloque main { filter: blur(8px); pointer-events: none; user-select: 
 .bouton-psc img { display: block; height: 70px; width: auto; max-width: 100%; }
 .bouton-psc:hover img { filter: brightness(.96); }
 .bouton-psc:focus-visible { outline: 3px solid var(--bleu); outline-offset: 3px; }
+button.bouton-psc { border: 0; background: none; padding: 0; cursor: pointer; }
 /* DMP : indication Mon espace santé, accès, liste des documents */
 .bandeau-dmp { max-width: 1100px; margin: 0 auto 16px; padding: 10px 16px; border-left: 6px solid #e1000f;
   background: #fff; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
@@ -137,7 +138,7 @@ details.meta-doc summary { font-size: .78rem; }
 .nav-dmp a:hover { border-bottom-color: var(--bord); }
 .nav-dmp a[aria-current="page"] { font-weight: bold; border-bottom-color: var(--bleu); }
 
-/* Écran de verrouillage : « Présenter mon MIE » (titulaire ou autre professionnel) */
+/* Écran de verrouillage : « Présenter ma clé de sécurité » (titulaire ou autre professionnel) */
 .choix-mie { margin: 4px 0 8px; padding-left: 20px; font-size: .95rem; }
 .choix-mie li { margin-bottom: 4px; }
 

@@ -19,6 +19,7 @@
       <a href="/contexte">Contexte</a>
     <% } %>
     <% if (compte) { %><a href="/compte">Mon compte</a><% } %>
+    <% if (compte && compte.admin) { %><a href="/admin">Administration</a><% } %>
     <% if (connecte || compte) { %>
       <span class="qui" title="<%= connecte ? 'PSC : ' + pro.nationalId : 'compte ' + compte.login %>">
         <%= connecte ? pro.prenom + ' ' + pro.nom : compte.login %>
@@ -41,7 +42,7 @@
 <% } %>
 <% if (horsPsc) { %>
   <div class="bandeau-alerte">
-    <span>Accès hors Pro Santé Connect avec votre MIE : les API INSi et DMP sont indisponibles.
+    <span>Accès hors Pro Santé Connect avec votre clé de sécurité : les API INSi et DMP sont indisponibles.
       Fin après <%= horsPsc.inactiviteMinutes %> min d'inactivité.</span>
     <a href="/auth/login">Se connecter avec Pro Santé Connect</a>
   </div>

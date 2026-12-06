@@ -132,10 +132,12 @@ async function demarrer() {
   };
   const nomade = new SessionsNomades(db, cfg, { proxy, now: () => horloge.t });
   const acces = new AccesHorsPsc(cfg);
+  acces.activer(true, 'admin'); // activé par un administrateur (page /admin)
   // FIDO simulé : une clé par compte (cle-doc, cle-b, cle-c), défi « defi »
   const appelsFido = [];
   const cles = { 'cle-doc': compte.id, 'cle-b': compteB.id, 'cle-c': compteC.id };
   const fido = {
+    comptesEnroles: () => Object.values(cles),
     optionsAuthentificationPour: async (ids) => (appelsFido.push(ids), { challenge: 'defi' }),
     verifierAuthentification: async (cred, challenge, userIdAttendu = null) => {
       const userId = cles[cred?.id];
@@ -239,7 +241,10 @@ test('parcours : navigateur PSC → consentement → code sur 127.0.0.1 → jeto
     r = await t.nav('/poste/autoriser');
     let html = await r.text();
     assert.match(html, /Client lourd · Poste accueil/);
-    assert.match(html, /data-nomade-reprise/);
+    assert.match(html, /data-connexion-cle/);
+    assert.match(html, /Me connecter avec ma clé de sécurité/);
+    assert.match(html, /data-cle-inconnue hidden/);
+    assert.match(html, /Se connecter avec l'e-CPS/);
     assert.doesNotMatch(html, /Autoriser le client lourd/);
 
     // 3. Connexion PSC dans le navigateur, retour à l'accueil → ramené à la demande
@@ -368,7 +373,7 @@ test('mode nomade (changement d\'utilisateur) : la session déjà ouverte du nav
     let html = await (await t.nav('/poste/autoriser')).text();
     assert.doesNotMatch(html, /<button class="bouton">Autoriser le client lourd/);
     assert.match(html, /data-poste-reprise/);
-    assert.match(html, /Présenter mon MIE et autoriser le client lourd/);
+    assert.match(html, /Présenter ma clé de sécurité et autoriser le client lourd/);
     assert.match(html, /id="form-autoriser"/);
     // POST direct refusé tant qu'aucune authentification n'a eu lieu après la demande
     const r = await t.nav('/poste/autoriser', { method: 'POST' });
@@ -436,9 +441,9 @@ test('déverrouillage sur place : MIE du titulaire, même poste et même jeton',
     assert.match(await page.text(), /data-poste-deverrouiller/);
     assert.equal((await fetch(t.base + '/poste/deverrouiller?demande=inconnue')).status, 400);
 
-    // Défi : MIE du titulaire et des sessions actives ; MIE inconnu refusé, défi consommé
+    // Défi : clés de tous les comptes enrôlés (comptesPourPoste) ; clé inconnue refusée, défi consommé
     assert.equal((await fetch(t.base + '/poste/deverrouiller/options', json({ demande: id }))).status, 200);
-    assert.deepEqual(t.appelsFido.at(-1), [t.compte.id]);
+    assert.deepEqual(new Set(t.appelsFido.at(-1)), new Set([t.compte.id, t.compteB.id, t.compteC.id]));
     assert.equal((await fetch(t.base + '/poste/deverrouiller/verification', json({ demande: id, credential: { id: 'cle-inconnue' } }))).status, 401);
     assert.equal((await fetch(t.base + '/poste/deverrouiller/verification', json({ demande: id, credential: { id: 'cle-doc' } }))).status, 400);
     assert.equal((await api('/poste/api/session')).status, 440, 'toujours verrouillé');
@@ -485,11 +490,11 @@ test('client lourd verrouillé : le MIE d\'un collègue connecté ailleurs fait 
     const id = new URL((await api('/poste/api/deverrouillage', { methode: 'POST' })).corps.url).searchParams.get('demande');
     const page = await (await fetch(`${t.base}/poste/deverrouiller?demande=${id}`)).text();
     assert.match(page, /session de <strong>Jean TEST<\/strong>/);
-    assert.match(page, />Présenter mon MIE</);
+    assert.match(page, />Présenter ma clé de sécurité</);
 
-    // Le défi accepte le titulaire et les sessions actives (doc et collègue)
+    // Le défi accepte les clés de tous les comptes enrôlés (la clé décide ensuite)
     await fetch(t.base + '/poste/deverrouiller/options', jsonPost({ demande: id }));
-    assert.deepEqual(new Set(t.appelsFido.at(-1)), new Set([t.compte.id, t.compteB.id]));
+    assert.deepEqual(new Set(t.appelsFido.at(-1)), new Set([t.compte.id, t.compteB.id, t.compteC.id]));
     const r = await fetch(t.base + '/poste/deverrouiller/verification', jsonPost({ demande: id, credential: { id: 'cle-b' } }));
     assert.equal(r.status, 200);
     assert.deepEqual(await r.json(), { action: 'change', titulaire: 'Anne COLLEGUE' });
@@ -515,7 +520,7 @@ test('client lourd verrouillé : MIE sans session nomade active → 404, le post
     await fetch(t.base + '/poste/deverrouiller/options', jsonPost({ demande: id }));
     const r = await fetch(t.base + '/poste/deverrouiller/verification', jsonPost({ demande: id, credential: { id: 'cle-c' } }));
     assert.equal(r.status, 404);
-    assert.match((await r.json()).erreur, /Pas de session nomade active/);
+    assert.match((await r.json()).erreur, /Pas de session nomade active.*poste verrouillé : « Changer d'utilisateur »/);
     assert.equal((await api('/poste/api/session')).status, 440);
   } finally {
     t.fermer();
@@ -591,6 +596,37 @@ test('déverrouillage du client depuis le navigateur d’un autre poste : le cli
     const c = await api('/poste/api/session');
     assert.equal(c.status, 200);
     assert.equal(c.corps.finVerrouillage, null, 'le client, dernier utilisé, ne se verrouille pas');
+  } finally {
+    t.fermer();
+  }
+});
+
+test('bouton unique « Me connecter avec ma clé de sécurité » : reprise si session en cours, sinon PSC, clé inconnue signalée', async () => {
+  const t = await demarrer();
+  try {
+    const sessionB = t.nomade.creer({ userId: t.compteB.id, proxySessionId: 'proxy-b', nationalId: '899700506929', userinfo: USERINFO, libellePoste: 'Chrome' });
+    const essai = async (cle) => {
+      await t.nav('/nomade/connexion/options', jsonPost({}));
+      return t.nav('/nomade/connexion/verification', jsonPost({ credential: { id: cle } }));
+    };
+    // Le défi accepte toutes les clés enrôlées, pas seulement celles des sessions actives
+    await t.nav('/nomade/connexion/options', jsonPost({}));
+    assert.deepEqual(new Set(t.appelsFido.at(-1)), new Set([t.compte.id, t.compteB.id, t.compteC.id]));
+
+    // Clé inconnue de l'appli : refus signalé (la page propose PSC sans reprise possible)
+    let r = await essai('cle-x');
+    assert.equal(r.status, 401);
+    assert.equal((await r.json()).inconnue, true);
+
+    // Pas de session nomade en cours : connexion PSC, aucun poste créé
+    r = await essai('cle-c');
+    assert.deepEqual(await r.json(), { action: 'psc' });
+    assert.equal(t.nomade.activeDuCompte(t.compteC.id), null);
+
+    // Session nomade en cours : ce navigateur la rejoint
+    r = await essai('cle-b');
+    assert.deepEqual(await r.json(), { action: 'reprise' });
+    assert.equal(t.nomade.etat(sessionB.nomadId, sessionB.posteId).postes.length, 2);
   } finally {
     t.fermer();
   }

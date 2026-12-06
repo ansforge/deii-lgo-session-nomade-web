@@ -71,6 +71,14 @@ export class Comptes {
     return { compte };
   }
 
+  /** Attribue ou retire le rôle administrateur (administration locale). Retourne { compte } ou { erreur }. */
+  definirAdmin(login, admin = true) {
+    const compte = this.parLogin((login || '').trim());
+    if (!compte) return { erreur: `Compte inconnu : ${login}` };
+    this.db.prepare('UPDATE users SET admin = ? WHERE id = ?').run(admin ? 1 : 0, compte.id);
+    return { compte: this.parId(compte.id) };
+  }
+
   parId(id) {
     return publier(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id));
   }

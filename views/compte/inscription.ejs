@@ -1,7 +1,7 @@
 <%- include('../partials/header', { titrePage: 'Créer un compte' }) %>
 <section class="carte etroite">
   <h1>Créer un compte</h1>
-  <p class="meta">Le compte est rattaché à votre RPPS. Vous y enrôlerez ensuite votre MIE FIDO.</p>
+  <p class="meta">Le compte est rattaché à votre RPPS. Vous y enrôlerez ensuite votre clé de sécurité.</p>
   <form method="post" action="/compte/inscription" class="pile" novalidate>
     <label>Login
       <input name="login" required autocomplete="username" value="<%= valeurs.login || '' %>">

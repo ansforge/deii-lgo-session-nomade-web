@@ -14,7 +14,7 @@ import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '.
  *   GET  /poste/autoriser   authentification si besoin, puis consentement de l'utilisateur
  *   POST /poste/autoriser   crée le poste « client » et redirige vers 127.0.0.1 avec le code
  *   POST /poste/annuler     renvoie error=access_denied au client
- *   GET  /poste/deverrouiller?demande=…  poste client verrouillé : « Présenter mon MIE »
+ *   GET  /poste/deverrouiller?demande=…  poste client verrouillé : « Présenter ma clé de sécurité »
  *   POST /poste/deverrouiller/options | verification   (WebAuthn) : le titulaire déverrouille, un autre
  *        professionnel ayant une session nomade active fait passer le poste sur sa session (même jeton)
  * Client lourd (serveur à serveur, sans cookie) :
@@ -158,7 +158,7 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes 
     res.redirect(303, clients.urlRetour(demande, { error: 'access_denied' }));
   });
 
-  // --- Navigateur : déverrouillage du poste client avec le MIE du titulaire (même poste, même jeton)
+  // --- Navigateur : déverrouillage du poste client avec la clé de sécurité du titulaire (même poste, même jeton)
   const lireDeverrouillage = (id) => {
     const d = clients.deverrouillage(id);
     if (!d) return null;
@@ -184,9 +184,9 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes 
     try {
       const x = lireDeverrouillage(req.body?.demande);
       if (!x) return res.status(400).json({ erreur: deverrouillageExpire });
-      // MIE du titulaire (déverrouillage) ou d'un professionnel ayant une session nomade active (bascule)
+      // clé de sécurité du titulaire (déverrouillage) ou d'un professionnel ayant une session nomade active (bascule)
       const options = await fido.optionsAuthentificationPour(comptesPourPoste(nomade, x.n, fido), uvNomade);
-      if (!options) return res.status(404).json({ erreur: 'Aucun MIE enrôlé.' });
+      if (!options) return res.status(404).json({ erreur: 'Aucune clé de sécurité enrôlée.' });
       x.d.challenge = options.challenge;
       res.json(options);
     } catch (e) {
@@ -201,19 +201,19 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes 
     x.d.challenge = null; // défi à usage unique
     try {
       const r = await fido.verifierAuthentification(req.body.credential, challenge);
-      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu.' });
+      if (!r) return res.status(401).json({ erreur: 'Clé de sécurité non reconnue.' });
       const resultat = presenterMie(nomade, { nomadId: x.d.nomadId, posteId: x.d.posteId, userId: r.userId, libelle: x.p.libelle, mode: 'client' });
       if (resultat.action === 'aucune') {
         return res.status(404).json({
-          erreur: `${messageSansSession(comptes?.parId(r.userId)?.login)} Dans le client lourd : « Changer d'utilisateur ».`,
+          erreur: `${messageSansSession(comptes?.parId(r.userId)?.login)} Dans le client lourd, sur l'écran du poste verrouillé : « Changer d'utilisateur », puis connexion Pro Santé Connect.`,
         });
       }
       clients.fermerDeverrouillage(req.body.demande);
       if (resultat.action === 'deverrouille') {
-        console.log(`[client lourd] poste « ${x.p.libelle} » déverrouillé par le MIE du titulaire`);
+        console.log(`[client lourd] poste « ${x.p.libelle} » déverrouillé par la clé de sécurité du titulaire`);
         return res.json({ action: 'deverrouille' });
       }
-      // Bascule : le jeton du client suit le poste dans la session du professionnel qui a présenté son MIE
+      // Bascule : le jeton du client suit le poste dans la session du professionnel qui a présenté sa clé de sécurité
       clients.relierPoste(x.d.posteId, { type: 'nomade', nomadId: resultat.nomadId, posteId: resultat.posteId });
       const titulaire = titulaireSession(nomade.session(resultat.nomadId), cfg);
       console.log(`[client lourd] poste « ${x.p.libelle} » repris par un autre professionnel (session de ${titulaire})`);

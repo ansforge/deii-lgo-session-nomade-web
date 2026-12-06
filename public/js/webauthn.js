@@ -60,14 +60,14 @@
       body: JSON.stringify(body || {}),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.erreur || `HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(data.erreur || `HTTP ${res.status}`), { donnees: data });
     return data;
   }
 
   /** Messages lisibles pour les erreurs WebAuthn du navigateur. */
   function messageErreur(e) {
-    if (e.name === 'NotAllowedError') return 'Opération annulée ou délai dépassé (aucun MIE présenté).';
-    if (e.name === 'InvalidStateError') return 'Ce MIE est déjà enrôlé pour ce compte.';
+    if (e.name === 'NotAllowedError') return 'Opération annulée ou délai dépassé (aucune clé de sécurité présentée).';
+    if (e.name === 'InvalidStateError') return 'Cette clé de sécurité est déjà enrôlée pour ce compte.';
     if (e.name === 'SecurityError') return "Origine non autorisée pour WebAuthn (utiliser http://localhost ou HTTPS).";
     return e.message || String(e);
   }
@@ -101,7 +101,7 @@
     document.querySelectorAll('[data-fido-enroler]').forEach((btn) =>
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        afficher('Présentez votre MIE (insérez-le ou approchez-le du lecteur NFC) et suivez les instructions…', 'info');
+        afficher('Présentez votre clé de sécurité (insérez-la ou approchez-la du lecteur NFC) et suivez les instructions…', 'info');
         try {
           await window.lpsWebAuthn.enroler(document.getElementById('fido-libelle')?.value);
           location.reload();
@@ -111,27 +111,40 @@
         }
       })
     );
-    // Confirmation avant suppression d'un MIE
+    // Confirmation avant suppression d'une clé de sécurité
     document.querySelectorAll('form[data-confirmer]').forEach((f) =>
       f.addEventListener('submit', (ev) => {
         if (!confirm(f.dataset.confirmer)) ev.preventDefault();
       })
     );
-    // Accueil : reprise de la session nomade sur ce poste avec le MIE (sans code PIN)
-    document.querySelectorAll('[data-nomade-reprise]').forEach((btn) =>
+    // Bouton unique « Me connecter avec ma clé de sécurité » : reprise de la session nomade en cours, sinon
+    // Pro Santé Connect. Clé inconnue de l'appli : le navigateur attend sans réponse (annulation ou délai) ou le
+    // serveur refuse la clé ; le bloc data-cle-inconnue propose alors PSC (sans reprise de session possible).
+    document.querySelectorAll('[data-connexion-cle]').forEach((btn) =>
       btn.addEventListener('click', async () => {
+        const inconnue = btn.parentElement.querySelector('[data-cle-inconnue]');
+        if (inconnue) inconnue.hidden = true;
         btn.disabled = true;
-        afficher('Présentez votre MIE (simple contact, sans code PIN)…', 'info');
+        afficher("Présentez votre clé de sécurité (simple contact, sans code PIN). Si rien ne se passe, elle n'est sans doute pas enrôlée dans l'appli : annulez.", 'info');
         try {
-          await window.lpsWebAuthn.authentifier('/nomade/reprise');
-          location.href = '/';
+          const r = await window.lpsWebAuthn.authentifier('/nomade/connexion');
+          if (r.action === 'psc') {
+            afficher('Pas de session nomade en cours : connexion avec Pro Santé Connect…', 'info');
+            location.href = btn.dataset.psc;
+          } else {
+            afficher('Session nomade reprise sur ce poste.', 'ok');
+            location.href = '/';
+          }
         } catch (e) {
-          afficher('Reprise impossible : ' + messageErreur(e), 'alerte');
           btn.disabled = false;
+          if (inconnue && (e.name === 'NotAllowedError' || e.donnees?.inconnue)) {
+            afficher('', '');
+            inconnue.hidden = false;
+          } else afficher('Connexion impossible : ' + messageErreur(e), 'alerte');
         }
       })
     );
-    // Accueil : accès hors Pro Santé Connect avec le MIE (code PIN demandé par le MIE)
+    // Accueil : accès hors Pro Santé Connect avec la clé de sécurité (code PIN demandé par la clé)
     document.querySelectorAll('[data-hors-psc]').forEach((btn) =>
       btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -140,7 +153,7 @@
           zone.textContent = texte;
           zone.className = type;
         };
-        afficher('Présentez votre MIE et saisissez son code PIN si demandé…', 'info');
+        afficher('Présentez votre clé de sécurité et saisissez son code PIN si demandé…', 'info');
         try {
           await window.lpsWebAuthn.authentifier('/hors-psc', { login: document.getElementById('hors-psc-login')?.value || '' });
           location.href = '/';
@@ -153,10 +166,10 @@
     document.querySelectorAll('[data-fido-tester]').forEach((btn) =>
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        afficher('Présentez votre MIE…', 'info');
+        afficher('Présentez votre clé de sécurité…', 'info');
         try {
           await window.lpsWebAuthn.authentifier('/fido/test');
-          afficher('MIE vérifié : signature FIDO valide.', 'ok');
+          afficher('Clé de sécurité vérifiée : signature FIDO valide.', 'ok');
         } catch (e) {
           afficher('Échec du test : ' + messageErreur(e), 'alerte');
         }

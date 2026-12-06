@@ -75,11 +75,11 @@ export function compteRouter({ cfg, comptes, fido }) {
     delete req.session.flash;
   });
 
-  // Étape 4 : retour du portail PSC, confirmation déclarative de l'enrôlement du MIE sur PSC
+  // Étape 4 : retour du portail PSC, confirmation déclarative de l'enrôlement de la clé de sécurité sur PSC
   router.post('/psc-enrolement', requireCompte, (req, res) => {
     const confirme = req.body.confirme === 'oui';
     if (confirme && !fido.cles(req.session.compteId).length) {
-      req.session.flash = { type: 'alerte', texte: "Enrôlez d'abord votre MIE dans l'appli." };
+      req.session.flash = { type: 'alerte', texte: "Enrôlez d'abord votre clé de sécurité dans l'appli." };
     } else {
       comptes.confirmerEnrolementPsc(req.session.compteId, confirme);
       req.session.flash = confirme
@@ -89,23 +89,23 @@ export function compteRouter({ cfg, comptes, fido }) {
     res.redirect('/compte');
   });
 
-  // Suppression de l'enrôlement d'un MIE dans l'appli (l'enrôlement sur le portail PSC n'est pas touché)
+  // Suppression de l'enrôlement d'une clé de sécurité dans l'appli (l'enrôlement sur le portail PSC n'est pas touché)
   router.post('/cles/:id/supprimer', requireCompte, (req, res) => {
     const ok = fido.supprimer(req.session.compteId, req.params.id);
     if (!ok) {
-      req.session.flash = { type: 'alerte', texte: 'MIE introuvable.' };
+      req.session.flash = { type: 'alerte', texte: 'Clé de sécurité introuvable.' };
     } else if (!fido.cles(req.session.compteId).length) {
-      // Plus aucun MIE : l'enrôlement est à refaire, y compris sa confirmation côté PSC
+      // Plus aucune clé de sécurité : l'enrôlement est à refaire, y compris sa confirmation côté PSC
       comptes.confirmerEnrolementPsc(req.session.compteId, false);
       req.session.flash = {
         type: 'info',
-        texte: "Enrôlement du MIE supprimé. Vous n'avez plus de MIE enrôlé : reprise et déverrouillage de session nomade impossibles. "
-          + 'Pour retirer aussi le MIE de Pro Santé Connect, passez par le portail PSC.',
+        texte: "Enrôlement de la clé de sécurité supprimé. Vous n'avez plus de clé de sécurité enrôlée : reprise et déverrouillage de session nomade impossibles. "
+          + 'Pour retirer aussi la clé de sécurité de Pro Santé Connect, passez par le portail PSC.',
       };
     } else {
-      req.session.flash = { type: 'info', texte: 'Enrôlement du MIE supprimé. Le portail Pro Santé Connect n\'est pas modifié.' };
+      req.session.flash = { type: 'info', texte: 'Enrôlement de la clé de sécurité supprimé. Le portail Pro Santé Connect n\'est pas modifié.' };
     }
-    console.log(`[fido] enrôlement d'un MIE supprimé pour le compte ${req.session.compteId}`);
+    console.log(`[fido] enrôlement d'une clé de sécurité supprimé pour le compte ${req.session.compteId}`);
     res.redirect('/compte');
   });
 
@@ -124,9 +124,13 @@ export function fidoRouter({ comptes, fido }) {
     return d && d.usage === usage && Date.now() - d.at < DEFI_MAX_AGE_MS ? d.challenge : null;
   };
 
-  // Enrôlement d'un MIE pour le compte connecté
+  // Enrôlement d'une clé de sécurité pour le compte connecté
+  // Une seule clé de sécurité par compte : pour en enrôler une autre, supprimer d'abord celle enrôlée
+  const UNE_SEULE_CLE = "Une seule clé de sécurité par compte : supprimez d'abord la clé enrôlée pour en enrôler une autre.";
+
   router.post('/enrolement/options', requireCompte, async (req, res, next) => {
     try {
+      if (fido.cles(req.session.compteId).length) return res.status(409).json({ erreur: UNE_SEULE_CLE });
       const options = await fido.optionsEnrolement(comptes.parId(req.session.compteId));
       defi(req, 'enrolement', options.challenge);
       res.json(options);
@@ -140,6 +144,7 @@ export function fidoRouter({ comptes, fido }) {
     if (!challenge) return res.status(400).json({ erreur: 'Défi expiré ou absent : recommencez.' });
     try {
       const compte = comptes.parId(req.session.compteId);
+      if (fido.cles(compte.id).length) return res.status(409).json({ erreur: UNE_SEULE_CLE });
       const id = await fido.verifierEnrolement(compte, req.body.credential, challenge, req.body.libelle);
       if (!id) return res.status(400).json({ erreur: 'Enrôlement refusé.' });
       console.log(`[fido] clé enrôlée pour ${compte.login}`);
@@ -165,7 +170,7 @@ export function fidoRouter({ comptes, fido }) {
     if (!challenge) return res.status(400).json({ erreur: 'Défi expiré ou absent : recommencez.' });
     try {
       const r = await fido.verifierAuthentification(req.body.credential, challenge, req.session.compteId);
-      if (!r) return res.status(401).json({ erreur: 'MIE non reconnu pour ce compte.' });
+      if (!r) return res.status(401).json({ erreur: 'Clé de sécurité non reconnue pour ce compte.' });
       res.json({ ok: true });
     } catch (e) {
       res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });

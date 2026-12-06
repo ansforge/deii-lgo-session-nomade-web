@@ -5,13 +5,18 @@ import { horsPscMiddleware, refuserHorsPsc } from '../src/routes/horsPsc.js';
 
 const MIN = 60000;
 
-test('accès hors PSC : valeurs par défaut (actif, code PIN exigé, inactivité de la session nomade)', () => {
+test('accès hors PSC : valeurs par défaut (désactivé tant qu\'un administrateur ne l\'active pas, code PIN exigé)', () => {
   const a = new AccesHorsPsc({ sessionNomade: { inactiviteMinutes: 5 } });
+  assert.equal(a.autorise, true);
+  assert.equal(a.actif, false);
+  a.activer(true, 'admin');
   assert.equal(a.actif, true);
   assert.equal(a.userVerification, 'required');
   assert.equal(a.dureeMaxMs, 240 * MIN);
   assert.equal(a.inactiviteMs, 5 * MIN);
-  assert.equal(new AccesHorsPsc({ accesHorsPsc: { actif: false } }).actif, false);
+  const retire = new AccesHorsPsc({ accesHorsPsc: { actif: false } });
+  assert.equal(retire.actif, false);
+  assert.throws(() => retire.activer(true, 'admin'), /retiré par la configuration/);
 });
 
 test('accès hors PSC : fin après inactivité ou durée maximale', () => {
@@ -27,6 +32,7 @@ test('accès hors PSC : fin après inactivité ou durée maximale', () => {
 
 test('middleware : session expirée → compte déconnecté et motif mémorisé', () => {
   const a = new AccesHorsPsc({ accesHorsPsc: { inactiviteMinutes: 1 } });
+  a.activer(true, 'admin');
   const req = { session: { compteId: 3, horsPsc: a.ouvrir('cle', Date.now() - 2 * MIN) } };
   const res = { locals: {} };
   let suite = false;
@@ -39,6 +45,7 @@ test('middleware : session expirée → compte déconnecté et motif mémorisé'
 
 test('middleware : session valide → activité notée, état exposé aux vues', () => {
   const a = new AccesHorsPsc({});
+  a.activer(true, 'admin');
   const req = { session: { compteId: 3, horsPsc: a.ouvrir('cle', Date.now() - 1000) } };
   const res = { locals: {} };
   horsPscMiddleware(a)(req, res, () => {});

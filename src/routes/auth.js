@@ -73,7 +73,7 @@ export function authRouter({ proxy, comptes, nomade }) {
         compteId = null;
         alerteCompte = `Vous êtes connecté à PSC avec l'identifiant ${nationalId}, différent du RPPS du compte « ${compteSession.login} » (${compteSession.rpps}). Le compte a été déconnecté.`;
       } else if (!compteRpps) {
-        alerteCompte = `Aucun compte de l'appli n'est rattaché au RPPS ${rpps || '?'} : créez-en un pour enrôler votre MIE et utiliser la session nomade.`;
+        alerteCompte = `Aucun compte de l'appli n'est rattaché au RPPS ${rpps || '?'} : créez-en un pour enrôler votre clé de sécurité et utiliser la session nomade.`;
       }
 
       // Ancienne session proxy de ce navigateur : on la ferme

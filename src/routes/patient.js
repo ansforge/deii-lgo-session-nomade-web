@@ -49,7 +49,7 @@ export function patientRouter({ cfg, proxy }) {
   const router = express.Router();
   const pro = (req) => contexteProfessionnel(req.session.userinfo, req.session.choixActivite, cfg);
 
-  // Accès hors PSC (MIE) : l'écran patient reste consultable, les appels INSi et DMP sont désactivés
+  // Accès hors PSC (clé de sécurité) : l'écran patient reste consultable, les appels INSi et DMP sont désactivés
   router.get('/', (req, res, next) => {
     if (req.session.horsPsc) {
       return res.render('patient', {

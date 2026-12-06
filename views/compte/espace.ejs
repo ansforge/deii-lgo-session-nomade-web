@@ -14,34 +14,34 @@
     <tr><th>Session Pro Santé Connect</th><td>
       <% if (connecte && pro.nationalId === compte.nationalId) { %><span class="ok">connecté, rattachée à ce compte</span>
       <% } else if (connecte) { %><span class="ko">connecté avec un autre identifiant (<%= pro.nationalId %>)</span>
-      <% } else if (horsPsc) { %><span class="ko">non connecté : accès hors PSC par le MIE (INSi et DMP indisponibles)</span>
+      <% } else if (horsPsc) { %><span class="ko">non connecté : accès hors PSC par la clé de sécurité (INSi et DMP indisponibles)</span>
       <% } else { %>non connecté<% } %>
     </td></tr>
   </table>
 </section>
 
 <section class="carte">
-  <h2>Enrôlement du MIE FIDO</h2>
+  <h2>Enrôlement de la clé de sécurité</h2>
   <ol class="parcours">
     <li class="fait"><strong>Compte créé</strong> et rattaché au RPPS <%= compte.rpps %>.</li>
 
     <li class="<%= aDesCles ? 'fait' : 'encours' %>">
-      <strong>Enrôler le MIE dans l'appli</strong>
+      <strong>Enrôler la clé de sécurité dans l'appli</strong>
       <% if (aDesCles) { %>
         <table class="compact">
-          <tr><th>MIE</th><th>Enrôlé le</th><th>Dernière utilisation</th><th>Transports</th><th></th></tr>
+          <tr><th>Clé de sécurité</th><th>Enrôlé le</th><th>Dernière utilisation</th><th>Transports</th><th></th></tr>
           <% cles.forEach(function (c) { %>
             <tr>
               <td><%= c.libelle %></td><td><%= fmt(c.cree_le) %></td><td><%= fmt(c.derniere_utilisation) %></td>
               <td><%= c.transports.join(', ') || '—' %></td>
               <td>
                 <form method="post" action="/compte/cles/<%= encodeURIComponent(c.id) %>/supprimer" class="inline"
-                      data-confirmer="<%= 'Supprimer l\'enrôlement du MIE « ' + c.libelle + ' » dans l\'appli ?'
+                      data-confirmer="<%= 'Supprimer l\'enrôlement de la clé de sécurité « ' + c.libelle + ' » dans l\'appli ?'
                         + (cles.length === 1
-                            ? '\n\nC\'est votre seul MIE : vous ne pourrez plus reprendre ni déverrouiller une session nomade, et la confirmation de l\'enrôlement PSC sera retirée.'
+                            ? '\n\nC\'est votre seule clé de sécurité : vous ne pourrez plus reprendre ni déverrouiller une session nomade, et la confirmation de l\'enrôlement PSC sera retirée.'
                             : '')
                         + '\n\nL\'enrôlement sur le portail Pro Santé Connect n\'est pas modifié.' %>">
-                  <button class="bouton danger petit">Supprimer ce MIE</button>
+                  <button class="bouton danger petit">Supprimer cette clé de sécurité</button>
                 </form>
               </td>
             </tr>
@@ -49,17 +49,22 @@
         </table>
       <% } %>
       <div class="ligne">
-        <input id="fido-libelle" placeholder="Libellé (ex. MIE bureau)" maxlength="60">
-        <button type="button" class="bouton <%= aDesCles ? 'secondaire' : '' %>" data-fido-enroler>
-          <%= aDesCles ? 'Enrôler un autre MIE' : 'Enrôler mon MIE' %></button>
-        <% if (aDesCles) { %><button type="button" class="bouton secondaire" data-fido-tester>Tester mon MIE</button><% } %>
+        <% if (aDesCles) { %>
+          <button type="button" class="bouton secondaire" data-fido-tester>Tester ma clé de sécurité</button>
+        <% } else { %>
+          <input id="fido-libelle" placeholder="Libellé (ex. clé bureau)" maxlength="60">
+          <button type="button" class="bouton" data-fido-enroler>Enrôler ma clé de sécurité</button>
+        <% } %>
       </div>
+      <% if (aDesCles) { %>
+        <p class="meta">Une seule clé de sécurité par compte : pour en enrôler une autre, supprimez d'abord celle-ci.</p>
+      <% } %>
       <p id="fido-statut" class="meta" role="status"></p>
     </li>
 
     <li class="<%= pscConfirme ? 'fait' : (aDesCles ? 'encours' : 'avenir') %>">
-      <strong>Enrôler le même MIE sur le portail Pro Santé Connect</strong>
-      <p class="meta">L'enrôlement PSC est distinct : le MIE porte un credential pour l'appli et un autre pour PSC.</p>
+      <strong>Enrôler la même clé de sécurité sur le portail Pro Santé Connect</strong>
+      <p class="meta">L'enrôlement PSC est distinct : la clé de sécurité porte un credential pour l'appli et un autre pour PSC.</p>
       <% if (portailPsc) { %>
         <a class="bouton secondaire" href="<%= portailPsc %>" target="_blank" rel="noopener">Ouvrir le portail PSC ↗</a>
       <% } else { %>
@@ -76,14 +81,17 @@
       <% } else { %>
         <form method="post" action="/compte/psc-enrolement">
           <input type="hidden" name="confirme" value="oui">
-          <button class="bouton" <%= aDesCles ? '' : 'disabled' %>>J'ai enrôlé mon MIE sur Pro Santé Connect</button>
+          <button class="bouton" <%= aDesCles ? '' : 'disabled' %>>J'ai enrôlé ma clé de sécurité sur Pro Santé Connect</button>
         </form>
       <% } %>
     </li>
 
     <li class="<%= pscConfirme ? (connecte ? 'fait' : 'encours') : 'avenir' %>">
-      <strong>Se connecter avec Pro Santé Connect</strong> (MIE FIDO), via le proxy.
-      <% if (pscConfirme && !connecte) { %><div class="ligne"><%- include('../partials/bouton-psc') %></div><% } %>
+      <strong>Se connecter avec Pro Santé Connect</strong> (clé de sécurité), via le proxy.
+      <% if (pscConfirme && !connecte) { %>
+        <div class="ligne"><a class="bouton" href="/auth/login">Me connecter avec ma clé de sécurité</a></div>
+        <p class="meta">Connexion Pro Santé Connect : présentez la clé enrôlée sur le portail PSC et saisissez son code PIN.</p>
+      <% } %>
     </li>
   </ol>
 </section>
