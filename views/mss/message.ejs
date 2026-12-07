@@ -1,0 +1,41 @@
+<%- include('../partials/header', { titrePage }) %>
+<section class="carte">
+  <%- include('_entete') %>
+  <p><a href="/messagerie/dossier?d=<%= encodeURIComponent(d) %>">← <%= d === 'INBOX' ? 'Boîte de réception' : d %></a></p>
+  <h1><%= m.sujet || '(sans objet)' %></h1>
+  <table class="mss-entetes">
+    <tr><th>De</th><td>
+      <% if (m.usager) { %>
+        <span class="pastille usager">Usager</span>
+        <strong><%= m.usager.identite || '(identité absente)' %></strong> — INS <span class="ins"><%= m.usager.ins %></span>
+        <span class="meta">&lt;<%= m.de.adresse %>&gt;</span>
+      <% } else { %>
+        <span class="pastille pro">Pro</span> <%= m.de.nom %> <span class="meta">&lt;<%= m.de.adresse %>&gt;</span>
+      <% } %>
+    </td></tr>
+    <tr><th>À</th><td><%= m.a %></td></tr>
+    <% if (m.cc) { %><tr><th>Cc</th><td><%= m.cc %></td></tr><% } %>
+    <tr><th>Date</th><td><%= m.date ? new Date(m.date).toLocaleString('fr-FR') : '' %></td></tr>
+    <% if (Object.keys(m.entetes).length) { %>
+      <tr><th>Entêtes MSSanté</th><td class="meta"><% Object.keys(m.entetes).forEach(function (k) { %><code><%= k %>: <%= m.entetes[k] %></code><br><% }) %></td></tr>
+    <% } %>
+  </table>
+  <% if (m.pieces.length) { %>
+    <p>Pièces jointes :
+      <% m.pieces.forEach(function (p) { %>
+        <a class="bouton secondaire petit" href="/messagerie/api/piece?d=<%= encodeURIComponent(d) %>&uid=<%= m.uid %>&i=<%= p.index %>"><%= p.nom %> (<%= Math.ceil(p.taille / 1024) %> ko)</a>
+      <% }) %>
+    </p>
+  <% } %>
+  <% if (m.html) { %>
+    <%# HTML du message isolé : iframe sans script ni accès à l'appli, aucune ressource externe chargée %>
+    <iframe class="mss-corps" sandbox title="Contenu du message"
+      srcdoc="<%= htmlIsole %>"></iframe>
+  <% } else { %>
+    <pre class="mss-texte"><%= m.texte %></pre>
+  <% } %>
+  <p>
+    <a class="bouton" href="/messagerie/nouveau?a=<%= encodeURIComponent(m.de.adresse) %>&sujet=<%= encodeURIComponent((/^re\s*:/i.test(m.sujet) ? '' : 'Re: ') + m.sujet) %>">Répondre</a>
+  </p>
+</section>
+<%- include('../partials/footer') %>

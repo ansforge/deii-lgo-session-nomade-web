@@ -15,6 +15,9 @@ Application web de démonstration (Node.js + Express, pages EJS) :
 5. **session nomade** : la connexion PSC d'un utilisateur qui a un compte crée une session partagée
    par ses postes ; sur un autre poste, il la reprend avec sa clé de sécurité, sans code PIN ni PSC.
 
+6. **messagerie MSSanté** (BAL personnelle) par l'API LPS MSSanté : le serveur de l'appli fait l'IMAP et le
+   SMTP avec l'access token PSC de la session ; testée avec l'outil MOTCO2 de l'ANS.
+
 Libellés de l'interface : « clé de sécurité » (anciennement « MIE », moyen d'identification électronique) ;
 les noms dans le code (`presenterMie`…) sont inchangés.
 
@@ -22,7 +25,7 @@ les noms dans le code (`presenterMie`…) sont inchangés.
 
 | Dépôt | Branche | Rôle |
 |---|---|---|
-| [psc-edc-proxy-esante](https://github.com/ansforge/psc-edc-proxy-esante/tree/feature/proxy-dmp-desir-auth-appli) | `feature/proxy-dmp-desir-auth-appli` | proxy EDC PSC, **obligatoire** : la branche `main` ne suffit pas (code à usage unique, JWT de l'appli sur chaque appel, `/userinfo`, routes DMP et DESIR, `prompt=login`, session neuve pour une nouvelle connexion) |
+| [psc-edc-proxy-esante](https://github.com/ansforge/psc-edc-proxy-esante/tree/feature/proxy-dmp-desir-auth-appli) | `feature/proxy-dmp-desir-auth-appli` | proxy EDC PSC, **obligatoire** : la branche `main` ne suffit pas (code à usage unique, JWT de l'appli sur chaque appel, `/userinfo`, `/psc/access-token` pour la messagerie MSSanté, routes DMP et DESIR, `prompt=login`, session neuve pour une nouvelle connexion) |
 | [deii-session-nomade-client-lourd](https://github.com/ansforge/deii-session-nomade-client-lourd) | `feature/poc-lps-web` | client lourd Electron (architecture mixte), facultatif |
 
 ### Session nomade
@@ -218,6 +221,62 @@ cookies et joue le rôle d'un poste.
   consultation par numéro, et `POST /patient/eprescription/recherche` est refusé (403) sans appel à
   l'Assurance Maladie.
 - Désactivée en accès hors PSC ; non proposée dans le client lourd.
+
+### Messagerie MSSanté (API LPS MSSanté, BAL personnelle)
+
+Menu **Messagerie** (navigateur) et onglet **Messagerie MSSanté** du client lourd : dossiers, liste, lecture,
+pièces jointes, rédaction et envoi depuis la BAL personnelle du professionnel connecté avec PSC.
+
+```
+navigateur ─┐                         ┌─ POST /psc/access-token (JWT de l'appli) ─> proxy EDC PSC ─(refresh)─> PSC
+            ├─> serveur de l'appli ───┤
+client lourd┘   (jeton poste)         └─ IMAP 143 / SMTP 587, STARTTLS, XOAUTH2 ─> opérateur MSSanté (MOTCO2)
+```
+
+- **Le jeton PSC reste sur le serveur de l'appli.** L'API LPS MSSanté exige l'access token PSC lui-même
+  (pas de token exchange) : le serveur le demande au proxy (`POST /psc/access-token`, renouvelé par le proxy
+  s'il expire dans moins de 30 s) à chaque ouverture de connexion, le garde en mémoire le temps de
+  l'authentification XOAUTH2, ne le journalise ni ne le persiste (ECO.1.2.5). Le navigateur et le client
+  lourd n'appellent jamais l'API LPS MSSanté et ne reçoivent jamais ce jeton : ils appellent l'API JSON
+  de l'appli (`/messagerie/api/*` avec le cookie de session, `/poste/api/mss/*` avec le jeton poste).
+- **Autoconfiguration** (ECO.1.1.9) : serveurs IMAP et SMTP trouvés par le DNS (SRV `_imap._tcp` et
+  `_submission._tcp` du domaine de la BAL, priorité 10 des BAL personnelles). Un serveur peut être saisi
+  dans les **réglages**, seulement pour les tests MOTCO2 de certificats.
+- **TLS** (ECO.1.1.x) : TLS 1.2 au moins, suites du référentiel, DH ≥ 2048 ; seuls les certificats de
+  l'IGC Santé (AC racine Élémentaire et AC Élémentaire Organisations, fournies dans `src/mss/ac`) sont
+  acceptés ; date de validité et révocation vérifiées sur toute la chaîne avec les CRL, téléchargées dans
+  `data/mss-crl` (toutes les 6 h) ; si le téléchargement échoue, la dernière CRL non expirée est gardée,
+  et sans CRL valide la connexion est refusée.
+- **Sessions** : une connexion IMAP par session PSC (partagée par les postes de la session nomade), ouverte
+  à la première action, **rouverte automatiquement** si l'opérateur la ferme (ECO.1.2.7), **fermée** avec
+  la session du proxy : fin de session nomade, déconnexion, refresh PSC refusé (ECO.1.2.6). SMTP : une
+  connexion par envoi. Un refus d'authentification n'affecte que la messagerie (ECO.1.2.3).
+- **Envoi** : libellé de l'expéditeur « Dr Prénom NOM » (ECO.2.2.7) ; `X-MSS-NIL` sur tous les messages ;
+  archive IHE_XDM jointe avec CDA : `X-MSS-CODECDA` (code de chaque document) et `X-MSS-INS` (O/N, INS
+  qualifiée), objet préfixé `XDM/1.0/DDM+` ; options DSN (`Return-Receipt-To` et DSN SMTP), MDN
+  (`Disposition-Notification-To`) et `X-MSS-MES: FIN` vers un usager. Copie dans le dossier « Envoyés ».
+- **Lecture** : messages d'usagers (Mon espace santé) distingués par une pastille « Usager », avec identité
+  et INS (ECO.3.1.1, 3.1.2) ; préfixe `XDM/1.0/DDM+` masqué (ECO.3.1.3) ; HTML d'un message affiché dans
+  une iframe `sandbox` sans script ni ressource externe (texte seul dans le client lourd).
+- **Indisponible hors PSC** (503) ; non gérés : BAL organisationnelles et applicatives (certificat
+  ORG_AUTH_CLI), recherche dans l'Annuaire Santé (ECO.3.1.4), OCSP (CRL seules).
+
+Configuration (section `mss`) :
+
+```yaml
+mss:
+  actif: true
+  domaine: mail-tests-editeur.espacedeconfiance.mssante.fr   # BAL par défaut <identifiant national PSC>@domaine
+  nil: "<référence produit Convergence>"                       # X-MSS-NIL, obligatoire : envoi refusé sans
+  adressesUsager: [184131175@mail-tests-editeur.espacedeconfiance.mssante.fr]   # usager de test MOTCO2
+```
+
+Tests MOTCO2 (BAL `<idNat PSC>@mail-tests-editeur.espacedeconfiance.mssante.fr`, créée dans l'outil de
+gestion de compte MOTCO2 avec le NIL du logiciel) : accès IMAP, autoconfiguration, envoi, TLS, indicateurs
+(entêtes, mail patient), réouverture IMAP et SMTP ; certificats expiré, révoqué et non IGC Santé : saisir
+`mail-psc-expire-…`, `mail-psc-revoq-…` ou `mail-psc-nonigc-tests-editeur.espacedeconfiance.mssante.fr` dans
+les réglages, puis ouvrir la boîte ou envoyer : la connexion doit être refusée. Rundeck vérifie l'adresse
+IP publique du poste qui exécute **le serveur de l'appli**.
 
 ### Client lourd (architecture mixte navigateur + client lourd + serveur)
 

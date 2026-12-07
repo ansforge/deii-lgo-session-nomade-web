@@ -84,6 +84,14 @@ export function openDb(file) {
       modifie_le  TEXT NOT NULL,
       modifie_par TEXT
     );
+    -- Messagerie MSSanté : BAL personnelle du compte et serveurs saisis (sinon autoconfiguration DNS)
+    CREATE TABLE IF NOT EXISTS mss_reglages (
+      user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      bal         TEXT,
+      imap_hote   TEXT,
+      smtp_hote   TEXT,
+      modifie_le  TEXT NOT NULL
+    );
   `);
   return db;
 }

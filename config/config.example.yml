@@ -84,6 +84,23 @@ psc:
   # Portail PSC où l'utilisateur enrôle sa clé de sécurité (environnement BAS)
   portailEnrolementUrl: https://wallet.bas.psc.esante.gouv.fr/enroll/start
 
+# Messagerie MSSanté (API LPS MSSanté, BAL personnelle) : le serveur de l'appli fait l'IMAP (143) et le
+# SMTP (587) en STARTTLS, XOAUTH2 avec l'access token PSC de la session (route /psc/access-token du
+# proxy) ; ni le navigateur ni le client lourd ne reçoivent ce jeton. Serveurs trouvés par le DNS
+# (SRV du domaine de la BAL), TLS limité à l'IGC Santé (CRL téléchargées dans data/mss-crl).
+mss:
+  actif: true
+  # Domaine des BAL personnelles : BAL par défaut <identifiant national PSC>@<domaine> (modifiable
+  # dans les réglages de la messagerie). MOTCO2 (outil de test de l'ANS) :
+  domaine: mail-tests-editeur.espacedeconfiance.mssante.fr
+  # Référence produit Convergence du logiciel : entête X-MSS-NIL, obligatoire (envoi refusé sans)
+  nil: ""
+  # Adresses d'usagers de test (en plus du domaine patient.mssante.fr) : messages marqués « Usager »
+  adressesUsager:
+    - 184131175@mail-tests-editeur.espacedeconfiance.mssante.fr
+  crlRafraichissementHeures: 6
+  timeoutMs: 30000
+
 # Données d'autorisation du logiciel (LPS)
 lps:
   insi:

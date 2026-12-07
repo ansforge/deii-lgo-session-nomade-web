@@ -1,0 +1,9 @@
+<%- include('../partials/header', { titrePage }) %>
+<section class="carte">
+  <%- include('_entete') %>
+  <h1><%= { tls: 'Connexion refusée (certificat du serveur)', auth: 'Authentification refusée', psc: 'Session Pro Santé Connect', config: 'Configuration de la messagerie', serveur: 'Erreur du serveur de messagerie' }[erreur.type] || 'Erreur' %></h1>
+  <p class="alerte"><%= erreur.message %></p>
+  <p class="meta">Les autres fonctions de l'appli restent disponibles.
+    <% if (erreur.type === 'config' || erreur.type === 'tls') { %><a href="/messagerie/reglages">Réglages de la messagerie</a><% } %></p>
+</section>
+<%- include('../partials/footer') %>

@@ -173,3 +173,29 @@ table.valeurs td code { white-space: nowrap; }
 .code2d pre.xml { white-space: pre-wrap; word-break: break-all; }
 fieldset.critere-patient { grid-column: 1 / -1; border: 1px solid var(--bord); border-radius: 4px; padding: 8px 12px; }
 fieldset.critere-patient label.choix { display: inline-block; margin-right: 18px; }
+
+/* Messagerie MSSanté */
+.mss-entete { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+  border-bottom: 1px solid var(--bord); padding-bottom: 12px; margin-bottom: 16px; }
+.mss-entete .meta { margin-left: 8px; }
+.mss-boite { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
+@media (max-width: 760px) { .mss-boite { grid-template-columns: 1fr; } }
+.mss-dossiers { list-style: none; margin: 0; padding: 0; }
+.mss-dossiers li { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 4px; }
+.mss-dossiers li.actif { background: var(--bleu-clair); font-weight: bold; }
+.mss-dossiers a { color: var(--bleu); text-decoration: none; }
+.compteur { background: var(--bleu); color: #fff; border-radius: 10px; padding: 0 8px; font-size: .8rem; }
+.mss-table { width: 100%; border-collapse: collapse; }
+.mss-table th, .mss-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--bord); }
+.mss-table tr.non-lu td { font-weight: bold; }
+.mss-entetes th { text-align: left; padding-right: 16px; vertical-align: top; color: var(--gris); font-weight: normal; }
+.mss-corps { width: 100%; min-height: 420px; border: 1px solid var(--bord); border-radius: 4px; background: #fff; }
+.mss-texte { white-space: pre-wrap; font-family: inherit; background: #fff; border: 1px solid var(--bord); padding: 12px; border-radius: 4px; }
+.pastille.usager { background: #fee7fc; color: #6e445a; }
+.pastille.pro { background: var(--bleu-clair); color: var(--bleu); }
+.grille-1 { display: grid; gap: 12px; max-width: 760px; }
+.grille-1 label { display: grid; gap: 4px; }
+.grille-1 input:not([type=checkbox]), .grille-1 textarea { width: 100%; padding: 8px; font: inherit; }
+.grille-1 fieldset.options { border: 0; padding: 0; display: grid; gap: 6px; }
+.grille-1 fieldset.options label { display: block; }
+.bouton.petit { padding: 4px 10px; font-size: .9rem; margin: 2px; }

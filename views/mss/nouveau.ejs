@@ -1,0 +1,35 @@
+<%- include('../partials/header', { titrePage }) %>
+<section class="carte">
+  <%- include('_entete') %>
+  <h1>Nouveau message</h1>
+  <% if (!nilPresent) { %>
+    <p class="alerte">mss.nil (référence produit Convergence) absent de la configuration : l'entête X-MSS-NIL est obligatoire, l'envoi sera refusé.</p>
+  <% } %>
+  <p class="meta">De : <%= ctx.expediteur %> &lt;<%= ctx.bal %>&gt;</p>
+  <form id="mss-nouveau" class="grille-1">
+    <label>À (adresses MSSanté, séparées par des virgules)
+      <input name="a" required value="<%= brouillon.a %>" autocomplete="off">
+    </label>
+    <label>Cc
+      <input name="cc" autocomplete="off">
+    </label>
+    <label>Objet
+      <input name="sujet" value="<%= brouillon.sujet %>" autocomplete="off">
+    </label>
+    <label>Message
+      <textarea name="texte" rows="10"></textarea>
+    </label>
+    <label>Pièces jointes (10 Mo au plus ; une archive IHE_XDM avec document CDA ajoute les entêtes X-MSS-CODECDA et X-MSS-INS)
+      <input type="file" name="pieces" multiple>
+    </label>
+    <fieldset class="options">
+      <label><input type="checkbox" name="dsn"> Accusé de réception de l'opérateur (DSN)</label>
+      <label><input type="checkbox" name="mdn"> Accusé de lecture du destinataire (MDN)</label>
+      <label><input type="checkbox" name="mesFin"> Usager (Mon espace santé) : ne pas autoriser de réponse (X-MSS-MES: FIN)</label>
+    </fieldset>
+    <div class="actions"><button class="bouton" id="mss-envoyer">Envoyer</button></div>
+    <p id="mss-statut" class="meta" role="status"></p>
+  </form>
+</section>
+<script src="/js/mss.js"></script>
+<%- include('../partials/footer') %>

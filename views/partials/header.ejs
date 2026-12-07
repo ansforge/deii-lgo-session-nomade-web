@@ -16,6 +16,7 @@
     <% if (connecte) { %>
       <a href="/patient">Patient</a>
       <a href="#" data-ouvrir-lieu>Lieu d'exercice</a>
+      <% if (locals.messagerieActive) { %><a href="/messagerie">Messagerie</a><% } %>
       <a href="/contexte">Contexte</a>
     <% } %>
     <% if (compte) { %><a href="/compte">Mon compte</a><% } %>

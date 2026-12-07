@@ -20,6 +20,7 @@ import { buildDmpTestExistence, parseDmpTestExistence, DMP_TD02_ACTION } from '.
  * Client lourd (serveur à serveur, sans cookie) :
  *   POST /poste/jeton       code + code_verifier -> jeton poste (Bearer)
  *   /poste/api/*            session, activite, insi, dmp, deverrouillage, quitter (Authorization: Bearer)
+ *   /poste/api/mss/*        messagerie MSSanté : etat, dossiers, messages, message, piece, envoyer, reglages
  */
 
 const COOKIE = 'lps.poste';
@@ -83,9 +84,11 @@ function etatNavigateur(req, res, demande, nomade) {
   return { type: 'aucun', pret: false };
 }
 
-export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes }) {
+export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes, mss }) {
   const router = express.Router();
-  router.use(express.json({ limit: '50kb' }));
+  // Messagerie : corps plus gros (pièces jointes), lu par son propre analyseur
+  const json = express.json({ limit: '50kb' });
+  router.use((req, res, next) => (req.path.startsWith('/api/mss/') ? next() : json(req, res, next)));
   const https = cfg.app.publicUrl.startsWith('https://');
   const uvNomade = cfg.sessionNomade?.userVerification || 'discouraged';
 
@@ -344,6 +347,9 @@ export function posteRouter({ cfg, clients, nomade, proxy, acces, fido, comptes 
     console.log('[client lourd] poste quitté');
     res.json({ ok: true });
   });
+
+  // Messagerie MSSanté : le serveur de l'appli fait l'IMAP/SMTP ; le client lourd ne voit pas le jeton PSC
+  if (mss) api.use('/mss', mss);
 
   router.use('/api', api);
   return router;

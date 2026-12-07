@@ -1,0 +1,24 @@
+<%- include('../partials/header', { titrePage }) %>
+<section class="carte">
+  <%- include('_entete') %>
+  <h1>Réglages de la messagerie MSSanté</h1>
+  <% if (message) { %><p class="info"><%= message %></p><% } %>
+  <% if (erreur) { %><p class="alerte"><%= erreur %></p><% } %>
+  <form method="post" action="/messagerie/reglages" class="grille-1">
+    <label>Adresse de la BAL personnelle
+      <input name="bal" value="<%= valeurs.bal || '' %>" placeholder="<%= ctx.balParDefaut || 'identifiant@domaine.mssante.fr' %>" autocomplete="off">
+      <span class="meta">Vide : <%= ctx.balParDefaut || 'aucune adresse par défaut (mss.domaine absent de la configuration)' %></span>
+    </label>
+    <p class="meta">Serveurs : vides, ils sont trouvés par le DNS (enregistrements SRV _imap._tcp et _submission._tcp
+      du domaine de la BAL, priorité 10 des BAL personnelles). Saisir un serveur seulement pour les tests MOTCO2
+      (certificat expiré, révoqué, non IGC Santé). Ports 143 (IMAP) et 587 (SMTP), STARTTLS.</p>
+    <label>Serveur IMAP (facultatif)
+      <input name="imapHote" value="<%= valeurs.imapHote || '' %>" placeholder="autoconfiguration DNS" autocomplete="off">
+    </label>
+    <label>Serveur SMTP (facultatif)
+      <input name="smtpHote" value="<%= valeurs.smtpHote || '' %>" placeholder="autoconfiguration DNS" autocomplete="off">
+    </label>
+    <div class="actions"><button class="bouton">Enregistrer</button></div>
+  </form>
+</section>
+<%- include('../partials/footer') %>

@@ -1,0 +1,11 @@
+<div class="mss-entete">
+  <div>
+    <strong>Messagerie MSSanté</strong>
+    <span class="meta">BAL <%= ctx.bal || 'non configurée' %><% if (ctx.reglages.imapHote || ctx.reglages.smtpHote) { %> · serveurs saisis<% } else { %> · autoconfiguration DNS<% } %></span>
+  </div>
+  <nav>
+    <a href="/messagerie/dossier?d=INBOX">Boîte de réception</a>
+    <a class="bouton" href="/messagerie/nouveau">Nouveau message</a>
+    <a href="/messagerie/reglages">Réglages</a>
+  </nav>
+</div>

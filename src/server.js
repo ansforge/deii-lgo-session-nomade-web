@@ -18,6 +18,9 @@ import { adminRouter } from './routes/admin.js';
 import { horsPscMiddleware, horsPscRouter } from './routes/horsPsc.js';
 import { ClientsLourds } from './clientLourd.js';
 import { jetonPosteMiddleware, retourDemandePoste, posteRouter } from './routes/poste.js';
+import { ConfianceIgcSante } from './mss/tls.js';
+import { Messagerie } from './mss/messagerie.js';
+import { mssRouter, mssApi, ReglagesMss } from './routes/mss.js';
 
 const cfg = loadConfig();
 const proxy = new ProxyClient(cfg);
@@ -32,6 +35,17 @@ const fido = new Fido(db, cfg);
 const nomade = new SessionsNomades(db, cfg, { proxy });
 const accesHorsPsc = new AccesHorsPsc(cfg, { db });
 const clientsLourds = new ClientsLourds(cfg);
+// Messagerie MSSanté (API LPS) : IMAP/SMTP depuis ce serveur avec l'access token PSC de la session
+const messagerie = new Messagerie(cfg, {
+  proxy,
+  confiance: new ConfianceIgcSante({
+    dossier: path.resolve(ROOT, cfg.app.dataDir || 'data', 'mss-crl'),
+    rafraichissementHeures: cfg.mss?.crlRafraichissementHeures ?? 6,
+  }),
+});
+// Session du proxy fermée (fin de session nomade, déconnexion, session PSC expirée) : connexion IMAP fermée
+proxy.surDeconnexion((proxySessionId) => messagerie.fermer(proxySessionId));
+const reglagesMss = new ReglagesMss(db);
 const app = express();
 
 app.set('view engine', 'ejs');
@@ -76,6 +90,7 @@ app.use((req, res, next) => {
   res.locals.horsPsc ||= null;
   res.locals.horsPscTermine = req.session.horsPscTermine || null;
   res.locals.horsPscActif = accesHorsPsc.actif;
+  res.locals.messagerieActive = messagerie.actif;
   next();
 });
 app.use(verrouGate);
@@ -90,7 +105,11 @@ app.use('/admin', adminRouter({ comptes, acces: accesHorsPsc }));
 app.use('/hors-psc', horsPscRouter({ comptes, fido, acces: accesHorsPsc }));
 app.use('/patient', patientRouter({ cfg, proxy }));
 app.use('/contexte', contexteRouter({ cfg, nomade }));
-app.use('/poste', posteRouter({ cfg, clients: clientsLourds, nomade, proxy, acces: accesHorsPsc, fido, comptes }));
+app.use('/messagerie', mssRouter({ cfg, messagerie, reglages: reglagesMss }));
+app.use(
+  '/poste',
+  posteRouter({ cfg, clients: clientsLourds, nomade, proxy, acces: accesHorsPsc, fido, comptes, mss: mssApi({ cfg, messagerie, reglages: reglagesMss }) })
+);
 
 // Fins de session (et fermeture de la session du proxy) même sans requête des postes
 // et renouvellement des jetons (PSC, API) des sessions actives
@@ -139,6 +158,12 @@ app.listen(cfg.app.port, () => {
       : `Accès hors PSC (clé de sécurité, userVerification ${accesHorsPsc.userVerification}) : ` +
           `${accesHorsPsc.actif ? 'ACTIVÉ' : 'désactivé'} par l'administrateur (page /admin) ; durée max ${accesHorsPsc.dureeMaxMs / 60000} min, ` +
           `fin après ${accesHorsPsc.inactiviteMs / 60000} min d'inactivité, sans les API PSC`
+  );
+  console.log(
+    !messagerie.actif
+      ? 'Messagerie MSSanté : désactivée (mss.actif: false)'
+      : `Messagerie MSSanté : BAL <identifiant national>@${messagerie.domaine || '(mss.domaine absent)'}, serveurs par DNS (SRV), ` +
+          `TLS IGC Santé + CRL, XOAUTH2 avec l'access token PSC (/psc/access-token du proxy), X-MSS-NIL ${messagerie.nil || 'ABSENT (envoi refusé)'}`
   );
   console.log(
     clientsLourds.actif

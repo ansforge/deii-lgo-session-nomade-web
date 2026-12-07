@@ -1,0 +1,41 @@
+<%- include('../partials/header', { titrePage }) %>
+<section class="carte">
+  <%- include('_entete') %>
+  <% if (envoye) { %><p class="info">Message envoyé.</p><% } %>
+  <div class="mss-boite">
+    <ul class="mss-dossiers">
+      <% dossiers.forEach(function (d) { %>
+        <li class="<%= d.chemin === liste.dossier ? 'actif' : '' %>">
+          <a href="/messagerie/dossier?d=<%= encodeURIComponent(d.chemin) %>"><%= d.nom %></a>
+          <% if (d.nonLus) { %><span class="compteur"><%= d.nonLus %></span><% } %>
+        </li>
+      <% }) %>
+    </ul>
+    <div class="mss-liste">
+      <p class="meta"><%= liste.total %> message(s)<% if (liste.pages > 1) { %> · page <%= liste.page %>/<%= liste.pages %><% } %>
+        · <a href="/messagerie/dossier?d=<%= encodeURIComponent(liste.dossier) %>&page=<%= liste.page %>">actualiser</a></p>
+      <% if (!liste.messages.length) { %>
+        <p class="meta">Aucun message.</p>
+      <% } else { %>
+        <table class="mss-table">
+          <thead><tr><th></th><th>Expéditeur</th><th>Objet</th><th>Date</th></tr></thead>
+          <tbody>
+          <% liste.messages.forEach(function (m) { %>
+            <tr class="<%= m.lu ? '' : 'non-lu' %>">
+              <td><% if (m.usager) { %><span class="pastille usager" title="Message d'un usager (Mon espace santé)">Usager</span><% } else { %><span class="pastille pro" title="Message d'un professionnel">Pro</span><% } %></td>
+              <td title="<%= m.de.adresse %>"><%= m.de.nom || m.de.adresse %></td>
+              <td><a href="/messagerie/message?d=<%= encodeURIComponent(liste.dossier) %>&uid=<%= m.uid %>"><%= m.sujet || '(sans objet)' %></a><%= m.pieces ? ' 📎' : '' %></td>
+              <td class="meta"><%= m.date ? new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '' %></td>
+            </tr>
+          <% }) %>
+          </tbody>
+        </table>
+        <p>
+          <% if (liste.page > 1) { %><a href="/messagerie/dossier?d=<%= encodeURIComponent(liste.dossier) %>&page=<%= liste.page - 1 %>">← plus récents</a><% } %>
+          <% if (liste.page < liste.pages) { %><a href="/messagerie/dossier?d=<%= encodeURIComponent(liste.dossier) %>&page=<%= liste.page + 1 %>">plus anciens →</a><% } %>
+        </p>
+      <% } %>
+    </div>
+  </div>
+</section>
+<%- include('../partials/footer') %>

@@ -134,7 +134,35 @@ export class ProxyClient {
     return { ...(await envoyer()), rafraichi: true };
   }
 
+  /**
+   * Access token PSC valide de la session (renouvelé par le proxy s'il expire bientôt), pour l'API
+   * LPS MSSanté (XOAUTH2, sans token exchange). Le jeton reste sur ce serveur : ni journalisé, ni
+   * persisté, ni transmis au navigateur ou au client lourd.
+   * @returns {Promise<{accessToken: string, expiresIn: number}>}
+   * @throws {ProxyError} status 401 : session PSC terminée (refresh token refusé)
+   */
+  async accessTokenPsc(proxySessionId) {
+    const r = await this.#call('POST', '/psc/access-token', proxySessionId, { headers: { Accept: 'application/json' } });
+    if (r.status !== 200) {
+      throw new ProxyError(`Access token PSC refusé par le proxy (HTTP ${r.status})`, { status: r.status });
+    }
+    const { access_token: accessToken, expires_in: expiresIn } = JSON.parse(r.body);
+    return { accessToken, expiresIn: Number(expiresIn) || 0 };
+  }
+
+  /** @param {(proxySessionId: string) => void} fn appelée à chaque fermeture d'une session du proxy */
+  surDeconnexion(fn) {
+    (this.ecouteursDeconnexion ||= []).push(fn);
+  }
+
   async disconnect(proxySessionId) {
+    for (const fn of this.ecouteursDeconnexion || []) {
+      try {
+        fn(proxySessionId);
+      } catch (e) {
+        console.warn('[proxy] écouteur de déconnexion :', e.message);
+      }
+    }
     try {
       await this.#call('DELETE', '/disconnect', proxySessionId);
     } catch (e) {
