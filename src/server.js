@@ -1,3 +1,4 @@
+import './horodatage.js'; // en premier : horodate tous les journaux de la console
 import path from 'node:path';
 import express from 'express';
 import session from 'express-session';
