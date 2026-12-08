@@ -13,9 +13,14 @@ export function authRouter({ proxy, comptes, nomade }) {
   router.get('/login', (req, res) => {
     const state = randomToken();
     const nonce = randomToken();
-    req.session.pscLogin = { state, nonce, at: Date.now() };
-    // ?nouvel=1 (« Changer d'utilisateur ») : PSC ne doit pas reconnecter l'utilisateur précédent par SSO
+    // ?nouvel=1 (« Changer d'utilisateur ») : PSC ne doit pas reconnecter l'utilisateur précédent par SSO, et
+    // au retour le compte précédent de ce navigateur ne compte plus (rattachement par le seul RPPS de PSC)
     const nouvelUtilisateur = req.query.nouvel === '1';
+    // Clé de sécurité présentée juste avant (bouton unique, pas de session nomade) : compte attendu au retour
+    const cle = req.session.compteCle;
+    delete req.session.compteCle;
+    const compteAttendu = cle && Date.now() - cle.at < LOGIN_MAX_AGE_MS ? cle.id : null;
+    req.session.pscLogin = { state, nonce, at: Date.now(), nouvelUtilisateur, compteAttendu };
     req.session.save(() => res.redirect(proxy.authorizeUrl({ state, nonce, nouvelUtilisateur })));
   });
 
@@ -65,10 +70,16 @@ export function authRouter({ proxy, comptes, nomade }) {
       // Rattachement au compte de l'appli par le RPPS (identifiant national = 8 + RPPS)
       const rpps = rppsDuNationalId(nationalId);
       const compteRpps = rpps ? comptes.parRpps(rpps) : null;
-      const compteSession = req.session.compteId ? comptes.parId(req.session.compteId) : null;
+      // Changement d'utilisateur : le compte précédent du navigateur est quitté, il n'est pas comparé
+      const compteSession = req.session.compteId && !login.nouvelUtilisateur ? comptes.parId(req.session.compteId) : null;
       let compteId = compteRpps?.id ?? null;
       let alerteCompte = null;
-      if (compteSession && compteSession.id !== compteId) {
+      const compteCle = login.compteAttendu ? comptes.parId(login.compteAttendu) : null;
+      if (compteCle && compteCle.id !== compteId) {
+        // Clé de sécurité d'un professionnel, connexion PSC d'un autre : pas de rattachement
+        compteId = null;
+        alerteCompte = `Vous êtes connecté à PSC avec l'identifiant ${nationalId}, différent du RPPS du titulaire de la clé de sécurité présentée (compte « ${compteCle.login} »). Aucun compte n'a été rattaché.`;
+      } else if (compteSession && compteSession.id !== compteId) {
         // Compte ouvert par login / mot de passe pour un autre RPPS : on ne le rattache pas
         compteId = null;
         alerteCompte = `Vous êtes connecté à PSC avec l'identifiant ${nationalId}, différent du RPPS du compte « ${compteSession.login} » (${compteSession.rpps}). Le compte a été déconnecté.`;

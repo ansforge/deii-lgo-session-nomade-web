@@ -25,15 +25,21 @@
     <a class="bouton secondaire" href="/compte/inscription">Créer un compte</a>
     <form method="post" action="/poste/annuler" class="inline"><button class="bouton secondaire">Refuser</button></form>
   <% } else if (demande.mode === 'nomade') { %>
-    <%# Changement d'utilisateur : une seule action, la clé de sécurité vaut consentement (libellé explicite) %>
+    <%# Changement d'utilisateur : un seul bouton, la clé de sécurité vaut consentement (libellé explicite).
+        Toute clé enrôlée est acceptée : session nomade en cours → reprise et autorisation du client ;
+        sinon → Pro Santé Connect (prompt=login) ; clé inconnue de l'appli → bloc PSC ci-dessous. %>
     <p>Changement d'utilisateur sur le poste : le professionnel qui prend le poste présente sa clé de sécurité.</p>
     <div class="actions">
-      <button type="button" class="bouton" data-poste-reprise>Présenter ma clé de sécurité et autoriser le client lourd</button>
+      <button type="button" class="bouton" data-poste-cle data-psc="/auth/login?nouvel=1">Présenter ma clé de sécurité et autoriser le client lourd</button>
     </div>
     <form id="form-autoriser" method="post" action="/poste/autoriser" hidden></form>
     <p id="poste-statut" class="meta" role="status"></p>
-    <p class="meta">Session nomade active requise (connexion Pro Santé Connect sur un autre poste). Sinon :</p>
-    <%- include('../partials/bouton-psc', { nouvelUtilisateur: true }) %>
+    <div class="cle-inconnue" data-cle-inconnue hidden>
+      <p class="alerte">Clé de sécurité non reconnue par l'appli (ou demande annulée). Vous pouvez vous connecter avec
+        Pro Santé Connect ; enrôlez ensuite votre clé dans « Mon compte » pour les prochains changements d'utilisateur.</p>
+      <%- include('../partials/bouton-psc', { nouvelUtilisateur: true }) %>
+    </div>
+    <p class="meta">Pas de clé de sécurité ? <a href="/auth/login?nouvel=1">Se connecter avec l'e-CPS (Pro Santé Connect)</a></p>
     <% if (horsPscActif) { %>
       <p class="meta">PSC indisponible :
         <input id="hors-psc-login" type="hidden" value="">

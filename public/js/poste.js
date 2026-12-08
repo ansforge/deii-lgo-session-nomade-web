@@ -39,19 +39,31 @@ document.addEventListener('DOMContentLoaded', () => {
     else window.addEventListener('focus', () => presenterMie(true), { once: true });
   }
 
-  // Changement d'utilisateur : reprise de la session nomade avec la clé de sécurité, puis autorisation du client
-  // (le bouton vaut consentement : son libellé l'indique)
-  document.querySelectorAll('[data-poste-reprise]').forEach((btn) =>
+  // Changement d'utilisateur, bouton unique (il vaut consentement : son libellé l'indique). Toute clé enrôlée
+  // est acceptée (/nomade/connexion) : session nomade en cours → ce navigateur la rejoint, puis autorisation du
+  // client ; pas de session → Pro Santé Connect (prompt=login), la page d'autorisation revient ensuite ;
+  // clé inconnue de l'appli ou annulation → bloc PSC.
+  document.querySelectorAll('[data-poste-cle]').forEach((btn) =>
     btn.addEventListener('click', async () => {
+      const inconnue = document.querySelector('[data-cle-inconnue]');
+      if (inconnue) inconnue.hidden = true;
       btn.disabled = true;
       afficher('Présentez votre clé de sécurité (simple contact, sans code PIN)…', 'info');
       try {
-        await window.lpsWebAuthn.authentifier('/nomade/reprise');
+        const r = await window.lpsWebAuthn.authentifier('/nomade/connexion');
+        if (r.action === 'psc') {
+          afficher('Pas de session nomade en cours : connexion avec Pro Santé Connect…', 'info');
+          location.href = btn.dataset.psc;
+          return;
+        }
         afficher('Clé de sécurité reconnue : autorisation du client lourd…', 'info');
         document.getElementById('form-autoriser').submit();
       } catch (e) {
-        afficher('Échec : ' + erreur(e), 'alerte');
         btn.disabled = false;
+        if (inconnue && (e.name === 'NotAllowedError' || e.donnees?.inconnue)) {
+          afficher('', '');
+          inconnue.hidden = false;
+        } else afficher('Échec : ' + erreur(e), 'alerte');
       }
     })
   );

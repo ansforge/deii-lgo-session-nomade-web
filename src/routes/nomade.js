@@ -198,7 +198,9 @@ export function nomadeRouter({ cfg, comptes, fido, nomade }) {
       const session = nomade.activeDuCompte(r.userId);
       if (session && nomade.evaluer(session.id)?.statut === 'active') return rejoindre(req, res, session, r.userId, { action: 'reprise' });
       console.log(`[nomade] clé de sécurité sans session nomade en cours (${comptes.parId(r.userId)?.login}) : connexion PSC`);
-      res.json({ action: 'psc' });
+      // La connexion PSC qui suit doit être celle du titulaire de la clé (vérifié au retour de PSC)
+      req.session.compteCle = { id: r.userId, at: Date.now() };
+      req.session.save(() => res.json({ action: 'psc' }));
     } catch (e) {
       res.status(400).json({ erreur: `Réponse FIDO invalide : ${e.message}` });
     }

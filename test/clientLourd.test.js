@@ -372,8 +372,14 @@ test('mode nomade (changement d\'utilisateur) : la session déjà ouverte du nav
     await t.nav('/poste/connexion?' + new URLSearchParams(demandeValide(p, { mode: 'nomade' })));
     let html = await (await t.nav('/poste/autoriser')).text();
     assert.doesNotMatch(html, /<button class="bouton">Autoriser le client lourd/);
-    assert.match(html, /data-poste-reprise/);
+    // Un seul bouton : clé de sécurité, toute clé enrôlée acceptée (/nomade/connexion), PSC en repli
+    assert.match(html, /data-poste-cle data-psc="\/auth\/login\?nouvel=1"/);
     assert.match(html, /Présenter ma clé de sécurité et autoriser le client lourd/);
+    // Dans la page (hors en-tête de session nomade) : bouton PSC seulement dans le bloc masqué « clé inconnue »
+    const page = html.slice(html.indexOf('<section class="carte poste">'), html.indexOf('</section>'));
+    assert.equal((page.match(/class="bouton-psc"/g) || []).length, 1);
+    assert.ok(page.indexOf('class="bouton-psc"') > page.indexOf('data-cle-inconnue hidden'));
+    assert.match(html, /class="cle-inconnue" data-cle-inconnue hidden/);
     assert.match(html, /id="form-autoriser"/);
     // POST direct refusé tant qu'aucune authentification n'a eu lieu après la demande
     const r = await t.nav('/poste/autoriser', { method: 'POST' });
